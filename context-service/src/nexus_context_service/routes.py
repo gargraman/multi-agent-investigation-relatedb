@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
 
 from nexus_context_service.assessments import CitationRejected
 from nexus_context_service.auth import authorize
@@ -26,6 +27,7 @@ from nexus_context_service.repository import (
     InvestigationClosed,
     InvestigationContentConflict,
     InvestigationNotFound,
+    ReadAudit,
     TaskOwnedByOtherCaller,
 )
 from nexus_context_service.scope import ReadScope, read_scope
@@ -88,6 +90,14 @@ def _semantic_errors(body: ContextInvestigationCreate) -> list[FieldError]:
         if types.get(r.target) is not EntityType.PERSON:
             errors.append(_fe(["body", "relationships", i, "target"], "must be a PERSON entity"))
     return errors
+
+
+def _mark_read(audit: ReadAudit) -> None:
+    """S4a §12: outcome and hidden count on the HTTP request span (we are outside the lane run, so
+    the current span is the server span, not ``relate.tx``). Counts only, never ids (NFR-202)."""
+    span = trace.get_current_span()
+    span.set_attribute("nexus.audit.outcome", audit.outcome)
+    span.set_attribute("nexus.filtered_above_clearance", audit.filtered)
 
 
 def _fe(loc: list[str | int], msg: str) -> FieldError:
@@ -232,9 +242,11 @@ async def investigation_context(
     _: Annotated[None, Depends(_require_ready)],
 ) -> InvestigationContext:
     try:
-        return await repo.get_context(id, scope)
+        result, audit = await repo.get_context(id, scope)
     except InvestigationNotFound as exc:
         raise ProblemError(404, "investigation not found") from exc
+    _mark_read(audit)
+    return result
 
 
 @router.post(
@@ -253,9 +265,11 @@ async def search(
 ) -> SearchResponse:
     """S4a FR-208: structured, clearance-filtered search of one investigation's findings."""
     try:
-        return await repo.search(body, scope)
+        result, audit = await repo.search(body, scope)
     except InvestigationNotFound as exc:
         raise ProblemError(404, "investigation not found") from exc
+    _mark_read(audit)
+    return result
 
 
 @router.post(
@@ -312,7 +326,11 @@ async def submit_assessment(
             "assessment cites a finding outside this task's retrieval",
             code=ErrorCode.UNKNOWN_FINDING_REFERENCE,
         ) from exc
-    if not created:
+    if created:  # a replay decided nothing new
+        trace.get_current_span().set_attribute(
+            "nexus.assessment.rejected_edges", len(result.rejected_edges)
+        )
+    else:
         response.status_code = 200
     return result
 
@@ -448,6 +466,8 @@ async def investigation_graph(
     """S4a FR-219 (I6): the knowledge-graph view within the caller's clearance. Writes one read
     audit event (FR-204): ``FILTERED`` with the hidden count when anything was dropped."""
     try:
-        return await repo.graph(id, scope)
+        result, audit = await repo.graph(id, scope)
     except InvestigationNotFound as exc:
         raise ProblemError(404, "investigation not found") from exc
+    _mark_read(audit)
+    return result

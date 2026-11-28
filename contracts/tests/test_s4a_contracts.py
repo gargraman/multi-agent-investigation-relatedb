@@ -3,6 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
+from nexus_contracts.api.assessments import AssessmentSubmission
 from nexus_contracts.api.context import InvestigationContext, SearchRequest
 from nexus_contracts.api.graph import ContradictionPair, HiddenLinkWindow
 from nexus_contracts.events.timeline import TimelineEventType
@@ -62,3 +63,40 @@ def test_new_models_are_registered() -> None:
         "evidence-retracted-payload",
     ):
         assert name in SCHEMA_MODELS
+
+
+_SUBMISSION = {
+    "task_id": "tsk_a",
+    "investigation_id": "inv_1",
+    "attempt": 1,
+    "schema_version": "1",
+    "summary": "s",
+    "model_id": "m",
+    "prompt_version": "p",
+    "conclusions": [
+        {
+            "statement": "c",
+            "kind": "INFERENCE",
+            "confidence": 0.5,
+            "confidence_band": "MODERATE",
+            "supporting_finding_ids": ["fnd_1"],
+        }
+    ],
+}
+
+
+def test_proposed_edges_capped_at_50() -> None:
+    def build(n: int) -> AssessmentSubmission:
+        edges = [
+            {
+                "type": "CORROBORATES",
+                "source_finding_id": f"fnd_{i}",
+                "target_finding_id": "fnd_target",
+            }
+            for i in range(n)
+        ]
+        return AssessmentSubmission.model_validate({**_SUBMISSION, "proposed_edges": edges})
+
+    assert len(build(50).proposed_edges) == 50
+    with pytest.raises(ValidationError):
+        build(51)

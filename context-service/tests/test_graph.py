@@ -189,7 +189,7 @@ async def test_graph_filters_at_lower_rank(
         trusted_only=False,
         task_id=None,
     )
-    graph = await app.state.repository.graph(INV, scope)
+    graph, _ = await app.state.repository.graph(INV, scope)
 
     ids = {n.id for n in graph.nodes}
     assert seeded.high not in ids
