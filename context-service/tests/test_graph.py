@@ -20,10 +20,9 @@ from .test_assessments import (
     ANALYSIS_POST,
     INV,
     INV_B,
-    URL,
     Seeded,
-    _post_ok,
     assessment_body,
+    post_assessment_ok,
     retrieve,
 )
 
@@ -59,7 +58,7 @@ async def _assess(client: httpx.AsyncClient, seeded: Seeded) -> str:
     """Retrieve for the task (writes the receipt), then commit an assessment over f1 and f2."""
     await retrieve(client)
     body = assessment_body([seeded.f1, seeded.f2])
-    return (await _post_ok(client, URL, body, ANALYSIS_POST))["assessment_id"]
+    return (await post_assessment_ok(client, body))["assessment_id"]
 
 
 async def _graph_audits(app: FastAPI) -> list[dict[str, Any]]:

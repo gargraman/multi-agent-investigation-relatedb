@@ -99,7 +99,9 @@ async def test_unfiltered_read_sets_success_and_zero(
     client: httpx.AsyncClient, exporter: InMemorySpanExporter, seeded: base.Seeded
 ) -> None:
     exporter.clear()
-    r = await client.get(f"/v1/investigations/{base.INV_B}/context", headers=base.analysis())
+    r = await client.get(
+        f"/v1/investigations/{base.INV_B}/context", headers=base.analysis(inv=base.INV_B)
+    )
     assert r.status_code == 200, r.text
     route = "GET /v1/investigations/{id}/context"
     _assert_on_request_span_only(exporter, "nexus.audit.outcome", route, "SUCCESS")

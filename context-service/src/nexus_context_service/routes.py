@@ -30,7 +30,7 @@ from nexus_context_service.repository import (
     ReadAudit,
     TaskOwnedByOtherCaller,
 )
-from nexus_context_service.scope import ReadScope, read_scope
+from nexus_context_service.scope import ANALYSIS_AGENT, ReadScope, check_task_grant, read_scope
 from nexus_contracts.api.assessments import AssessmentSubmission, AssessmentSubmissionResponse
 from nexus_contracts.api.context import (
     ContextInvestigationClose,
@@ -232,7 +232,8 @@ async def submit_findings(
     response_model=InvestigationContext,
     responses={
         400: _problem_doc(ProblemDetails, "analysis-agent read without a valid X-Nexus-Task-Id"),
-        404: _problem_doc(ProblemDetails, "Unknown investigation"),
+        403: _problem_doc(ProblemDetails, "analysis task grant missing/invalid/for another task"),
+        404: _problem_doc(ProblemDetails, "Unknown investigation, or a grant for another one"),
     },
 )
 async def investigation_context(
@@ -254,7 +255,8 @@ async def investigation_context(
     response_model=SearchResponse,
     responses={
         400: _problem_doc(ProblemDetails, "analysis-agent read without a valid X-Nexus-Task-Id"),
-        404: _problem_doc(ProblemDetails, "Unknown investigation"),
+        403: _problem_doc(ProblemDetails, "analysis task grant missing/invalid/for another task"),
+        404: _problem_doc(ProblemDetails, "Unknown investigation, or a grant for another one"),
     },
 )
 async def search(
@@ -278,8 +280,10 @@ async def search(
     status_code=201,
     responses={
         200: {"description": "Identical assessment replayed for this task_id: original response"},
-        403: _problem_doc(ProblemDetails, "caller not allowed"),
-        404: _problem_doc(ProblemDetails, "Unknown investigation"),
+        403: _problem_doc(
+            ProblemDetails, "caller not allowed, or task grant missing/invalid/for another task"
+        ),
+        404: _problem_doc(ProblemDetails, "Unknown investigation, or a grant for another one"),
         409: _problem_doc(
             ProblemDetails,
             "already_committed (different content; carries the committed assessment_id) or "
@@ -301,7 +305,16 @@ async def submit_assessment(
     _: Annotated[None, Depends(_require_ready)],
 ) -> AssessmentSubmissionResponse:
     """S4a FR-209..212: one lane transaction, idempotent on ``assessment:{task_id}``; citations
-    are checked against the task's retrieval receipt after the replay check."""
+    are checked against the task's retrieval receipt after the replay check. S4b FR-351: the
+    analysis caller's task grant must name ``body.task_id`` and ``body.investigation_id``."""
+    if audit.caller == ANALYSIS_AGENT:
+        await check_task_grant(
+            request,
+            audit,
+            "assessments.create",
+            task_id=body.task_id,
+            investigation_id=body.investigation_id,
+        )
     try:
         result, created = await repo.submit_assessment(
             body, audit, max_rank=request.app.state.policy.read_rank(audit.caller)

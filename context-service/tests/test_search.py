@@ -30,14 +30,27 @@ from .conftest import (
     client_for,
     create_body,
     finding,
+    grant_header,
     make_settings,
     read,
 )
 from .test_findings_batch import _geoint_finding
-from .test_read_scope import ANALYSIS, ANALYSIS_TOKEN, TASK
+from .test_read_scope import ANALYSIS_TOKEN, TASK
 
 INV = "inv_search"
 SEARCH = "/v1/search"
+
+
+def analysis(inv: str = INV) -> dict[str, str]:
+    """Analysis search headers: bearer, task id and a valid grant for ``TASK`` in ``inv``."""
+    return {
+        "Authorization": f"Bearer {ANALYSIS_TOKEN}",
+        "X-Nexus-Task-Id": TASK,
+        **grant_header(TASK, inv),
+    }
+
+
+ANALYSIS = analysis()
 
 
 @dataclass
@@ -365,7 +378,9 @@ async def test_search_limit_bounds(
 
 
 async def test_search_unknown_investigation_404(client: httpx.AsyncClient, app: FastAPI) -> None:
-    r = await client.post(SEARCH, json={"investigation_id": "inv_nope"}, headers=ANALYSIS)
+    r = await client.post(
+        SEARCH, json={"investigation_id": "inv_nope"}, headers=analysis("inv_nope")
+    )
     assert r.status_code == 404
     assert await _audit_rows(app) == []
 

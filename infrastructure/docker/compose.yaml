@@ -31,6 +31,9 @@ services:
       NEXUS_TOKEN_ORCHESTRATOR: ${NEXUS_TOKEN_ORCHESTRATOR:?run make secrets}
       NEXUS_TOKEN_SIGINT_AGENT: ${NEXUS_TOKEN_SIGINT_AGENT:?run make secrets}
       NEXUS_TOKEN_GEOINT_AGENT: ${NEXUS_TOKEN_GEOINT_AGENT:?run make secrets}
+      # S4b FR-352: verifies the analysis task grant; startup fails without it. Non-secret dev
+      # default; set NEXUS_TASK_GRANT_SECRET in .env to override. Never logged.
+      NEXUS_TASK_GRANT_SECRET: ${NEXUS_TASK_GRANT_SECRET:-nexus-dev-task-grant-secret-not-for-prod}
       RELATE_STORE_PATH: /data/relate
     volumes:
       - relate-store:/data          # only this service mounts the store (AC5)

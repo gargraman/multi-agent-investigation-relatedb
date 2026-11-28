@@ -17,13 +17,13 @@ from nexus_contracts.common import FindingKind, FindingStatus
 from . import test_assessments as base
 from .conftest import GEOINT, batch_body, read
 from .test_assessments import (
-    ANALYSIS_POST,
     INV,
-    URL,
     Seeded,
     _post_ok,
     _set_finding_status,
     assessment_body,
+    post_assessment,
+    post_assessment_ok,
     retrieve,
 )
 from .test_findings_batch import _geoint_finding
@@ -52,9 +52,7 @@ async def submit(
         await retrieve(client, task=task)
     body = assessment_body(supporting, task=task)
     body["proposed_edges"] = edges
-    return AssessmentSubmissionResponse.model_validate(
-        await _post_ok(client, URL, body, ANALYSIS_POST)
-    )
+    return AssessmentSubmissionResponse.model_validate(await post_assessment_ok(client, body))
 
 
 async def seed_inference(client: httpx.AsyncClient, n: int = 3) -> list[str]:
@@ -140,9 +138,7 @@ async def test_contradicts_disputes_both_and_keeps_them(
     # DISPUTED is trusted: both are still returned to analysis.
     assert {seeded.f1, seeded.f2} <= await retrieve(client, task="tsk_analysis_later")
     # The stored response of a replay is the same, and the replay changes nothing.
-    r = await client.post(
-        URL, json={**_edge_body(seeded, [e]), "attempt": 2}, headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, {**_edge_body(seeded, [e]), "attempt": 2})
     assert r.status_code == 200, r.text
     assert AssessmentSubmissionResponse.model_validate(r.json()) == resp
     assert (await finding_row(app, seeded.f1))["version"] == 2

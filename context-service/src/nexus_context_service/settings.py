@@ -1,15 +1,15 @@
 """Context Service configuration (spec §13.3, ADR-001 R4).
 
-Fails fast at startup on: a missing store path, a missing/short service or caller token, or a
-``RELATE_DURABILITY_MODE`` other than ``full`` (``everysecond``/``snapshot`` silently accept data
-loss, ADR-001 R4).
+Fails fast at startup on: a missing store path, a missing/short service or caller token, a
+missing/short ``NEXUS_TASK_GRANT_SECRET`` (S4b FR-352), or a ``RELATE_DURABILITY_MODE`` other than
+``full`` (``everysecond``/``snapshot`` silently accept data loss, ADR-001 R4).
 """
 
 import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 
 from nexus_shared.config import ServiceSettings
 from nexus_shared.security import ORCHESTRATOR, TokenRegistry, token_env_var
@@ -51,6 +51,13 @@ class ContextServiceSettings(ServiceSettings):
     )
     relate_durability_mode: str | None = Field(
         default=None, description="Mirrors RELATE_DURABILITY_MODE; only unset or 'full'."
+    )
+    # S4b FR-350/352: verifies the analysis task grant. Required (fail closed, like the bearer
+    # tokens and the same 32-char floor); never logged (SecretStr masks it in repr).
+    task_grant_secret: SecretStr = Field(
+        min_length=32,
+        validation_alias=AliasChoices("NEXUS_TASK_GRANT_SECRET", "task_grant_secret"),
+        description="HMAC-SHA256 key of the analysis task grant (NEXUS_TASK_GRANT_SECRET).",
     )
 
     @field_validator("relate_durability_mode")

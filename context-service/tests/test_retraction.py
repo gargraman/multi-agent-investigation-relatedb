@@ -19,10 +19,10 @@ from .test_assessments import (
     ANALYSIS_POST,
     INV,
     INV_B,
-    URL,
     Seeded,
     _post_ok,
     assessment_body,
+    post_assessment_ok,
     retrieve,
 )
 
@@ -105,11 +105,11 @@ async def test_retraction_cascades_any_depth(
 ) -> None:
     f1, f2, f3, f4 = await chain(client, app, seeded)
     await retrieve(client)
-    resp = await _post_ok(client, URL, assessment_body([f3]), ANALYSIS_POST)
+    resp = await post_assessment_ok(client, assessment_body([f3]))
     asm = resp["assessment_id"]
     # control: an assessment on the unrelated finding (a second task) must stay ACTIVE
     await retrieve(client, task="tsk_control")
-    ctrl = await _post_ok(client, URL, assessment_body([f4], task="tsk_control"), ANALYSIS_POST)
+    ctrl = await post_assessment_ok(client, assessment_body([f4], task="tsk_control"))
 
     r = await client.post(retract_url(), json={"reason": "tampered"}, headers=OPERATOR)
     assert r.status_code == 201, r.text
@@ -336,7 +336,7 @@ async def test_assessment_citing_retracted_finding_is_needs_review(
     """Trust-a through the real retraction path: retrieve, retract, then submit (FR-211a)."""
     await retrieve(client)
     assert (await client.post(retract_url(), headers=OPERATOR)).status_code == 201
-    resp = await _post_ok(client, URL, assessment_body([seeded.low]), ANALYSIS_POST)
+    resp = await post_assessment_ok(client, assessment_body([seeded.low]))
     assert (await statuses(app, "Assessment", [resp["assessment_id"]]))[resp["assessment_id"]][
         0
     ] == "NEEDS_REVIEW"
