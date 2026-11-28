@@ -146,7 +146,7 @@ async def test_task_request_fields_trace_context_and_token(make_app, exporter) -
     assert body.objective == manifest.objective
     assert body.attempt == 1
     assert body.token_budget == 15000  # floor(0.25 × 60000)
-    assert body.contract_version == "1.0"
+    assert body.contract_version == "1.1"
     by_id = {e.id: e for e in manifest.evidence}
     ceiling = max((by_id[r].classification for r in sig.input_refs), key=lambda c: c.rank)
     assert body.classification_ceiling == ceiling

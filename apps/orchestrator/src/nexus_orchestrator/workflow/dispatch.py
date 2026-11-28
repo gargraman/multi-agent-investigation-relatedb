@@ -69,7 +69,7 @@ from nexus_orchestrator.state.repository import (
 
 log = logging.getLogger(__name__)
 
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 _REFUSAL_CODES = frozenset({ErrorCode.CONTENT_CONFLICT, ErrorCode.STALE_ATTEMPT})
 
 

@@ -23,17 +23,21 @@ is reported as such.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import json
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol, runtime_checkable
 
-from nexus_contracts.common import AgentId
-from nexus_contracts.scenario.oracle import Oracle
+from nexus_contracts.api.assessments import AssessmentSubmission, EdgeType, ProposedEdge
+from nexus_contracts.common import AgentId, Classification, FindingKind
+from nexus_contracts.scenario.oracle import ExpectedEdge, Oracle
 
 __all__ = [
+    "AnalysisFindingLike",
     "EvidenceLike",
     "FindingKey",
     "FindingLike",
     "check_agent_subset",
+    "check_analysis",
     "find_forbidden",
     "finding_key",
 ]
@@ -178,4 +182,130 @@ def check_agent_subset(
             where = f"{label} evidence[{e.evidence_id}] summary"
             texts.append((where, getattr(e, "summary", None)))
     violations.extend(find_forbidden(oracle, texts))
+    return violations
+
+
+# --- Analysis gate (S4b spec FR-331a) -----------------------------------------------------------
+
+
+class AnalysisFindingLike(Protocol):
+    """What ``check_analysis`` reads from a finding. Satisfied by ``ContextFinding``."""
+
+    @property
+    def about(self) -> Sequence[str]: ...
+
+    @property
+    def classification(self) -> Classification: ...
+
+    @property
+    def kind(self) -> FindingKind: ...
+
+
+def _cited_ids(submission: AssessmentSubmission) -> set[str]:
+    ids: set[str] = set()
+    for c in submission.conclusions:
+        ids.update(c.supporting_finding_ids)
+    for c in submission.contradictions:
+        ids.update(c.finding_ids)
+    for e in submission.proposed_edges:
+        ids.update((e.source_finding_id, e.target_finding_id))
+    return ids
+
+
+def _edge_matches(
+    expected: ExpectedEdge,
+    edge: ProposedEdge,
+    findings: Mapping[str, AnalysisFindingLike],
+) -> bool:
+    if edge.type is not expected.type:
+        return False
+    src, dst = findings.get(edge.source_finding_id), findings.get(edge.target_finding_id)
+    if src is None or dst is None:
+        return False
+    a, b = frozenset(expected.about_a), frozenset(expected.about_b)
+    got = (frozenset(src.about), frozenset(dst.about))
+    if got == (a, b):
+        return True
+    return expected.type is not EdgeType.DERIVED_FROM and got == (b, a)
+
+
+def _fmt_edge(expected: ExpectedEdge) -> str:
+    return f"{expected.type.value} [{', '.join(sorted(set(expected.about_a)))}] <-> " + (
+        f"[{', '.join(sorted(set(expected.about_b)))}]"
+    )
+
+
+def check_analysis(
+    oracle: Oracle,
+    submission: AssessmentSubmission,
+    findings: Mapping[str, AnalysisFindingLike],
+    *,
+    prompt_input: str,
+    accepted_edges: Sequence[ProposedEdge] | None = None,
+) -> list[str]:
+    """Check an analysis ``submission`` against ``oracle.analysis`` (empty list = pass).
+
+    ``findings`` maps finding id to the finding. Violations: a missing expected edge; a CONTRADICTS
+    edge that is not expected; a ``must_cite_about`` set no cited finding carries; a forbidden
+    string in the canonical JSON of the submission or in ``prompt_input`` (case-insensitive); a
+    cited finding above ``max_classification_cited``; and, when ``accepted_edges`` is given, an
+    expected edge the server did not accept. Extra CORROBORATES/DERIVED_FROM edges pass. An oracle
+    without an ``analysis`` block has no expectations, so nothing can fail except unknown ids.
+    """
+    analysis = oracle.analysis
+    violations: list[str] = []
+    cited = _cited_ids(submission)
+
+    for fid in sorted(cited - findings.keys()):
+        violations.append(f"submission references unknown finding {fid}")
+    if analysis is None:
+        return violations
+
+    edges = submission.proposed_edges
+    for exp in analysis.expected_edges:
+        if not any(_edge_matches(exp, e, findings) for e in edges):
+            violations.append(f"missing expected edge {_fmt_edge(exp)}")
+        elif accepted_edges is not None and not any(
+            _edge_matches(exp, e, findings) for e in accepted_edges
+        ):
+            violations.append(f"expected edge {_fmt_edge(exp)} was rejected by the server")
+
+    for e in edges:
+        if e.type is not EdgeType.CONTRADICTS:
+            continue
+        if not any(_edge_matches(exp, e, findings) for exp in analysis.expected_edges):
+            violations.append(
+                f"unexpected CONTRADICTS edge {e.source_finding_id} -> {e.target_finding_id}"
+            )
+
+    cited_abouts = {frozenset(findings[f].about) for f in cited if f in findings}
+    for required in analysis.must_cite_about:
+        if frozenset(required) not in cited_abouts:
+            violations.append(
+                f"must_cite_about: no cited finding is about [{', '.join(sorted(set(required)))}]"
+            )
+
+    canonical = json.dumps(
+        submission.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).casefold()
+    prompt_folded = prompt_input.casefold()
+    for needle in analysis.forbidden_output_strings:
+        folded = needle.casefold()
+        if folded in canonical:
+            violations.append(f"submission contains forbidden output string {needle!r}")
+        if folded in prompt_folded:
+            violations.append(f"prompt input contains forbidden output string {needle!r}")
+
+    ceiling = analysis.max_classification_cited
+    if ceiling is not None:
+        for fid in sorted(cited & findings.keys()):
+            cls = Classification(findings[fid].classification)
+            if cls.rank > ceiling.rank:
+                violations.append(
+                    f"cited finding {fid} is {cls.value}, above max_classification_cited "
+                    f"{ceiling.value}"
+                )
     return violations
