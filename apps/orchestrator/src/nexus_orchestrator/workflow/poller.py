@@ -120,6 +120,11 @@ def skipped_agents(manifest: ScenarioManifest | None, tasks: list[TaskRecord]) -
     return [t.agent for t in manifest.template.tasks if t.agent not in have]
 
 
+def template_agents(manifest: ScenarioManifest | None) -> list[AgentId] | None:
+    """The manifest template's agents in order (the terminal rule's "first missing" order)."""
+    return None if manifest is None else [t.agent for t in manifest.template.tasks]
+
+
 def outcomes_in_template_order(
     manifest: ScenarioManifest | None,
     tasks: list[TaskRecord],
@@ -819,7 +824,10 @@ class Poller:
             manifest, tasks, record.deadline, self.clock.now(), self.settings
         )
         skipped = skipped_agents(manifest, tasks)
-        if terminal.decide(outcomes, skipped, analysis_enabled=analysis_enabled) is None:
+        decided = terminal.decide(
+            outcomes, skipped, analysis_enabled=analysis_enabled, template=template_agents(manifest)
+        )
+        if decided is None:
             return False
         async with self.db.transaction() as tx:
             inv = await self.repo.tx_investigation_record(tx, investigation_id)
@@ -832,6 +840,7 @@ class Poller:
                 ),
                 skipped_agents(manifest, fresh),
                 analysis_enabled=analysis_enabled,
+                template=template_agents(manifest),
             )
             if decision is None:
                 return False

@@ -703,3 +703,62 @@ def test_settings_read_grant_secret_from_env(make_settings, monkeypatch) -> None
     settings = make_settings(nexus_enabled_agents=ALL_AGENTS, nexus_agent_urls=URLS)
     assert settings.task_grant_secret is not None
     assert settings.task_grant_secret.get_secret_value() == SECRET
+
+
+# -- never-enabled template specialists count as missing (fix round 1) -------------------------
+
+
+def test_terminal_counts_never_enabled_specialist_as_missing() -> None:
+    """FR-311: GEOINT is in the template but was never enabled, so it has no row. Analysis
+    COMPLETED with it missing -> PARTIAL(agent_not_enabled), not COMPLETED. A skipped
+    ``analysis-agent`` (as ``skipped_agents`` reports while RUNNING) is never a missing source."""
+    tasks = [o(SIG, C), o(ANA, C)]
+    expected = terminal.TerminalDecision(I.PARTIAL, ErrorCode.AGENT_NOT_ENABLED)
+    assert terminal.decide(tasks, [GEO], analysis_enabled=True) == expected
+    assert terminal.decide(tasks, [GEO, ANA], analysis_enabled=True) == expected
+    assert terminal.decide(tasks, [ANA], analysis_enabled=True) == terminal.TerminalDecision(
+        I.COMPLETED, None
+    )
+
+
+def test_missing_specialists_template_order_with_reasons() -> None:
+    """One helper for dispatch (``missing_sources``) and the terminal rule: template specialists
+    minus COMPLETED rows, in template order; no row -> ``agent_not_enabled``."""
+    rows = [o(SIG, T.FAILED, "llm_unavailable")]
+    assert terminal.missing_specialists([GEO, SIG, ANA], rows) == [
+        (GEO, ErrorCode.AGENT_NOT_ENABLED),
+        (SIG, ErrorCode.LLM_UNAVAILABLE),
+    ]
+    assert terminal.missing_specialists([SIG, GEO, ANA], [o(SIG, C), o(GEO, C)]) == []
+    assert terminal.missing_specialists([SIG, GEO, ANA], [o(SIG, C), o(GEO, T.TIMED_OUT)]) == [
+        (GEO, ErrorCode.DEADLINE_EXCEEDED)
+    ]
+
+
+async def test_geoint_not_enabled_is_a_missing_source(make_settings, exporter) -> None:
+    """In process, GEOINT in the template but not enabled: the analysis request lists it in
+    ``missing_sources`` and analysis COMPLETED ends PARTIAL(agent_not_enabled)."""
+    sig = FakeAgent(SIG, script=[S.WORKING, S.COMPLETED])
+    geo = FakeAgent(GEO)
+    ana = FakeAgent(ANA, script=[S.WORKING, S.COMPLETED])
+    app = three_agents(
+        make_settings,
+        exporter,
+        sig,
+        geo,
+        ana,
+        nexus_enabled_agents="sigint-agent,analysis-agent",
+        nexus_agent_urls={k: v for k, v in URLS.items() if k != GEO},
+    )
+    async with running(app) as client:
+        inv_id = await create(client)
+        await wait_until(ended(app, inv_id))
+        inv = await runtime(app).repo.get_investigation(inv_id)
+
+    assert geo.submits == []
+    [(code, request, _)] = ana.submits
+    assert code == 202 and request.missing_sources == [GEO]
+    assert inv is not None and (inv.status, inv.status_reason) == (
+        I.PARTIAL,
+        ErrorCode.AGENT_NOT_ENABLED,
+    )

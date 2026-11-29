@@ -10,7 +10,7 @@ Situation (all task rows terminal, none retry-open)        Investigation
 no task rows at all (no template agent enabled)            FAILED  (agent_not_enabled)
 no specialist COMPLETED                                    FAILED  (reason of first non-COMPLETED)
 **analysis row**, analysis and every specialist COMPLETED  COMPLETED
-**analysis row** COMPLETED, a specialist not               PARTIAL (first non-COMPLETED specialist)
+**analysis row** COMPLETED, a specialist missing           PARTIAL (first missing specialist)
 **analysis row** not COMPLETED (no re-dispatch left)       PARTIAL (the analysis task's reason)
 no analysis row, ``analysis_enabled``                      undecided: ``advance_to_analysis``
                                                            creates the row or ends it
@@ -28,8 +28,11 @@ Notes:
   ``NEXUS_ENABLED_AGENTS``, or no analysis task in the template): ``agent_not_enabled`` appears
   only there. An analysis row exists only after ≥1 specialist COMPLETED (FR-310); a row without
   one falls through to the specialist rules.
-- "Missing" specialists are the task rows, as everywhere here: an agent that was not enabled has
-  no row and is not counted.
+- "Missing" specialists (FR-310, FR-311) are the **template** specialists minus the COMPLETED
+  rows, in template order (``missing_specialists``): a template specialist that was never enabled
+  has no row and counts as missing with ``agent_not_enabled``. ``dispatch`` builds the analysis
+  request's ``missing_sources`` from the same helper, so the gap list and the terminal reason
+  cannot drift.
 - FR-007 says "SIGINT COMPLETED". This generalises it to "a specialist COMPLETED" (§8.4: analysis
   runs if at least one specialist completed).
 - Row 1: FR-007's "otherwise FAILED(analysis_policy_unmet)" would hide the real cause, so the
@@ -73,17 +76,38 @@ def _reason(task: TaskOutcome) -> ErrorCode:
     return ErrorCode.ANALYSIS_POLICY_UNMET
 
 
+def missing_specialists(
+    template: Sequence[AgentId], tasks: Sequence[TaskOutcome]
+) -> list[tuple[AgentId, ErrorCode]]:
+    """The template's specialists that did not COMPLETE, in template order, each with its reason:
+    the row's own (``_reason``), or ``agent_not_enabled`` when it has no row. Non-specialists in
+    ``template`` (the analysis agent) are ignored. A pure function of stored rows + manifest."""
+    rows = {t.agent_id: t for t in tasks}
+    missing: list[tuple[AgentId, ErrorCode]] = []
+    for agent in template:
+        if agent not in SPECIALISTS:
+            continue
+        row = rows.get(agent)
+        if row is None:
+            missing.append((agent, ErrorCode.AGENT_NOT_ENABLED))
+        elif row.state is not OrchestratorTaskState.COMPLETED:
+            missing.append((agent, _reason(row)))
+    return missing
+
+
 def decide(
     tasks: Sequence[TaskOutcome],
     skipped: Sequence[AgentId],
     *,
     analysis_enabled: bool = False,
+    template: Sequence[AgentId] | None = None,
 ) -> TerminalDecision | None:
     """``None`` while any task is non-terminal or still has a retry window open, and (with
     ``analysis_enabled``) while the analysis task is still to be created.
 
-    ``tasks`` must be in manifest template order. ``skipped`` no longer changes the outcome: it
-    is kept for the callers that already pass it (the RUNNING event lists it).
+    ``tasks`` must be in manifest template order. ``skipped`` (template agents with no row) only
+    matters once an analysis row exists: a skipped specialist is then missing (FR-311).
+    ``template`` is the manifest's agent order; without it, the rows' order then ``skipped``.
     """
     if any(not t.state.is_terminal or t.retry_open for t in tasks):
         return None
@@ -95,12 +119,11 @@ def decide(
     if done and analysis is not None:  # FR-311
         if analysis.state is not OrchestratorTaskState.COMPLETED:
             return TerminalDecision(InvestigationStatus.PARTIAL, _reason(analysis))
-        missing = next(
-            (t for t in specialists if t.state is not OrchestratorTaskState.COMPLETED), None
-        )
-        if missing is None:
+        order = template if template is not None else [t.agent_id for t in tasks] + [*skipped]
+        missing = missing_specialists(order, tasks)
+        if not missing:
             return TerminalDecision(InvestigationStatus.COMPLETED, None)
-        return TerminalDecision(InvestigationStatus.PARTIAL, _reason(missing))
+        return TerminalDecision(InvestigationStatus.PARTIAL, missing[0][1])
     if done and analysis_enabled:
         return None  # FR-310: the analysis phase is next (or PARTIAL(budget_exceeded))
     if specialists and len(done) == len(specialists):

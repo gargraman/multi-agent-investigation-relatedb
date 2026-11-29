@@ -38,8 +38,9 @@ span is a child of that same context, and the instrumented client puts the HTTP 
 a sibling of ``a2a.submit`` instead of its child. That is the price of a stable body.
 
 **The analysis task (S4b FR-310, FR-312, FR-313, FR-350)** gets three more derived fields:
-``missing_sources`` (the specialist rows not COMPLETED, in template order; they are final before
-the analysis row exists, so the list never changes), ``classification_ceiling = DEMO-MID`` with
+``missing_sources`` (the template specialists not COMPLETED, never-enabled ones included, in
+template order, via ``terminal.missing_specialists``; the rows are final before the analysis row
+exists, so the list never changes), ``classification_ceiling = DEMO-MID`` with
 no ``input_refs``, and ``task_grant`` minted from the stored deadline (``exp = deadline + 60 s``).
 ``mint`` is deterministic, so a re-POST of the same attempt carries the same grant (the agent's
 dedup holds), and attempt 2, whose deadline is fresh, carries a fresh one. No column is needed.
@@ -74,7 +75,7 @@ from nexus_orchestrator.state.repository import (
     Repository,
     TaskRecord,
 )
-from nexus_orchestrator.workflow.terminal import SPECIALISTS
+from nexus_orchestrator.workflow.terminal import TaskOutcome, missing_specialists
 from nexus_shared.task_grant import mint
 
 log = logging.getLogger(__name__)
@@ -158,9 +159,11 @@ def _analysis_request(
 ) -> TaskRequest:
     if grant_secret is None:
         raise DispatchImpossible("the analysis task needs NEXUS_TASK_GRANT_SECRET")
-    order = {t.agent: i for i, t in enumerate(manifest.template.tasks)}
-    specialists = sorted(
-        (t for t in tasks if t.agent_id in SPECIALISTS), key=lambda t: order.get(t.agent_id, 99)
+    # FR-310: template specialists not COMPLETED (never-enabled ones included), template order;
+    # the same helper as the terminal rule, and a pure function of rows + manifest (re-POST safe).
+    missing = missing_specialists(
+        [t.agent for t in manifest.template.tasks],
+        [TaskOutcome(t.agent_id, t.status, t.status_reason) for t in tasks],
     )
     return TaskRequest(
         task_id=task.id,
@@ -175,9 +178,7 @@ def _analysis_request(
         deadline=task.deadline,
         contract_version=CONTRACT_VERSION,
         trace_context=body_trace_context(inv, task.id),
-        missing_sources=[
-            t.agent_id for t in specialists if t.status is not OrchestratorTaskState.COMPLETED
-        ],
+        missing_sources=[agent for agent, _ in missing],
         task_grant=mint(
             grant_secret,
             task_id=task.id,
