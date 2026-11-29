@@ -9,8 +9,10 @@ Steps: (1) list models and check that ``OPENAI_MODEL_EXTRACT`` (default
 FR-309) are available; (2) run ONE strict-schema probe per model through ``OpenAIProvider``:
 ``SigintLlmOutput`` with the real ``sigint-classify`` prompt for the extract model, and
 ``AnalysisLlmOutput`` with the real ``analysis-assess`` prompt for the analysis model; (3) print
-latency, token usage and the served model id of each. Exits non-zero if a model is missing, a
-strict schema is rejected, or an output is invalid.
+latency, token usage and the served model id of each. Each model is checked and probed
+independently: a missing model, rejected schema, invalid output or crash for one model is reported
+and the other model is still probed, then a per-probe summary is printed. Exits non-zero if any
+probe failed.
 
 Key handling: ``OPENAI_API_KEY`` comes from the environment or, if unset, from ``--env-file``
 (only that one variable is read). The key is never printed or logged.
@@ -27,7 +29,9 @@ import os
 import ssl
 import sys
 import time
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from pathlib import Path
+from typing import Any
 
 import openai
 from pydantic import SecretStr
@@ -236,6 +240,38 @@ async def probe_analysis(provider: OpenAIProvider) -> int:
     return 0
 
 
+Probe = tuple[str, str, Callable[[Any], Awaitable[int]]]  # (name, model, probe(provider) -> rc)
+
+
+async def run_probes(
+    probes: Sequence[Probe], available: Collection[str], make_provider: Callable[[str], Any]
+) -> int:
+    """Run every probe, each independent of the others' outcome; print one result line per probe
+    and return 1 if any failed (model missing, probe rc != 0, or an exception), else 0."""
+    results: list[tuple[str, str, str]] = []
+    for name, model, probe in probes:
+        print(f"--- {name} probe: {model}")
+        if model not in available:
+            print(f"FAIL: model {model} not available to this key")
+            results.append((name, model, "FAIL (model not available)"))
+            continue
+        provider = make_provider(model)
+        try:
+            rc = await probe(provider)
+        except Exception as exc:  # one probe's crash must not hide the other's result
+            print(f"FAIL: {name} probe raised {type(exc).__name__}")
+            rc = 1
+        finally:
+            await provider.aclose()
+        results.append((name, model, "PASS" if rc == 0 else "FAIL"))
+    print("--- summary")
+    for name, model, verdict in results:
+        print(f"{name} probe ({model}): {verdict}")
+    failed = any(verdict != "PASS" for _, _, verdict in results)
+    print("FAIL" if failed else "PASS")
+    return 1 if failed else 0
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
@@ -270,28 +306,17 @@ async def main() -> int:
     finally:
         await lister.close()
     for model in dict.fromkeys((args.model, args.analysis_model)):
-        if model not in ids:
-            print(f"FAIL: model {model} not available to this key")
+        if model in ids:
+            print(f"model present: {model}")
+        else:
             similar = [i for i in ids if i.startswith(model.split("-20")[0])]
-            print(f"  similar: {similar[:10]}")
-            return 1
-        print(f"model present: {model}")
+            print(f"model missing: {model}; similar: {similar[:10]}")
 
-    probes = (
+    probes: list[Probe] = [
         ("extract", args.model, probe_extract),
         ("analysis", args.analysis_model, probe_analysis),
-    )
-    for name, model, probe in probes:
-        print(f"--- {name} probe: {model}")
-        provider = _provider(model, key, timeout, ctx)
-        try:
-            rc = await probe(provider)
-        finally:
-            await provider.aclose()
-        if rc:
-            return rc
-    print("PASS")
-    return 0
+    ]
+    return await run_probes(probes, set(ids), lambda m: _provider(m, key, timeout, ctx))
 
 
 if __name__ == "__main__":

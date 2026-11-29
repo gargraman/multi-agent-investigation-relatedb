@@ -5,18 +5,32 @@ Usage:
     uv run python scripts/record_replay.py --scenario contradiction --agent geoint-agent
     uv run python scripts/record_replay.py --scenario baseline-corroboration --agent sigint-agent \
         [--replay-root data/replay] [--data-root data] [--dry-run]
+    uv run python scripts/record_replay.py --scenario contradiction --agent analysis-agent
 
-Runs the agent pipeline **in-process and live** (real OpenAI call) wrapped in a
-``RecordingProvider``, checks the produced findings against the scenario oracle's per-agent subset
-(``nexus_contracts.scenario.oracle_check.check_agent_subset``), and writes recordings only when the
-gate passes. On failure nothing is written, the violations are printed and the exit code is 1.
+Specialists (``sigint-agent``, ``geoint-agent``): runs the agent pipeline **in-process and live**
+(real OpenAI call) wrapped in a ``RecordingProvider``, checks the produced findings against the
+scenario oracle's per-agent subset (``nexus_contracts.scenario.oracle_check.check_agent_subset``),
+and writes recordings only when the gate passes. On failure nothing is written, the violations are
+printed and the exit code is 1.
+
+``analysis-agent`` (S4b FR-340): boots the real Context Service in process on a temporary store
+(``scripts/inproc_stack.py`` ``context_only``), creates the investigation, runs SIGINT and GEOINT
+**in replay** from their committed recordings under ``--replay-root`` and submits their batches,
+then runs analysis **live** (``OPENAI_MODEL_ANALYSIS``) with a real ``ContextReader`` and a minted
+task grant, and submits the assessment. The gate is ``check_analysis`` over the full findings map
+(read with orchestrator clearance), the captured prompt input and the server's ``accepted_edges``,
+plus a 201 from ``POST /v1/assessments``. A missing specialist recording refuses (exit 2) before
+any live call and names what is missing; re-recording a specialist invalidates that scenario's
+analysis recording (NFR-305).
 
 Exit codes: 0 pass (recordings written, or would be with ``--dry-run``); 1 gate failed;
-2 refused / misconfigured (``NEXUS_LLM_MODE=replay``, no key, unknown scenario or agent).
+2 refused / misconfigured (``NEXUS_LLM_MODE=replay``, no key, unknown scenario or agent, missing
+or failing specialist recording for ``analysis-agent``).
 
 Environment (never printed):
     OPENAI_API_KEY          required
-    OPENAI_MODEL_EXTRACT    dated snapshot, default ``gpt-5.4-mini-2026-03-17``
+    OPENAI_MODEL_EXTRACT    specialists: dated snapshot, default ``gpt-5.4-mini-2026-03-17``
+    OPENAI_MODEL_ANALYSIS   analysis: dated snapshot, default ``gpt-5.4-2026-03-05`` (S4b FR-309)
     NEXUS_EXTRA_CA_FILE / EXTRA_CA_FILE / SSL_CERT_FILE
                             extra CA appended to certifi (corporate TLS proxy, S2 spec §10.3)
     NEXUS_MAX_TOKENS_PER_INVESTIGATION
@@ -31,9 +45,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import math
 import os
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -43,15 +59,27 @@ from typing import Any, Protocol
 from nexus_contracts.a2a.task import TaskRequest, TraceContext
 from nexus_contracts.common import AgentId, Classification
 from nexus_contracts.scenario import Oracle, ScenarioManifest, load_manifest
-from nexus_contracts.scenario.oracle_check import check_agent_subset, find_forbidden
+from nexus_contracts.scenario.oracle_check import (
+    check_agent_subset,
+    check_analysis,
+    find_forbidden,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17"
+DEFAULT_ANALYSIS_MODEL = "gpt-5.4-2026-03-05"  # S4b FR-309 = nexus_analysis.settings.ANALYSIS_MODEL
 DEFAULT_MAX_TOKENS = 60000
 CONTRACT_VERSION = "1.0"
 OPENAI_TIMEOUT_S = 45.0  # S2 spec NFR-001
 OPENAI_MAX_RETRIES = 2
-SUPPORTED_AGENTS = {AgentId.SIGINT, AgentId.GEOINT}  # S3a added GEOINT (spec §10.4)
+SUPPORTED_AGENTS = {AgentId.SIGINT, AgentId.GEOINT, AgentId.ANALYSIS}  # S3a GEOINT, S4b analysis
+SPECIALISTS = (AgentId.SIGINT, AgentId.GEOINT)
+# The analysis TaskRequest as the orchestrator builds it (nexus_orchestrator.workflow.dispatch):
+# deadline now + 240 s, grant exp = deadline + 60 s, ceiling DEMO-MID, contract 1.1 (S4b).
+ANALYSIS_DEADLINE = timedelta(seconds=240)
+ANALYSIS_GRANT_GRACE = timedelta(seconds=60)
+ANALYSIS_CONTRACT_VERSION = "1.1"
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -70,6 +98,18 @@ class OutcomeLike(Protocol):
     batch: Any  # FindingBatchRequest | None
     summary: Any
     error: Any
+
+
+@dataclass
+class AnalysisRun:
+    """What the analysis gate reads: the pipeline outcome, the Context Service's answer to the
+    assessment, every finding of the investigation and the exact prompt input(s)."""
+
+    outcome: Any  # PipelineOutcome
+    submit_status: int | None  # POST /v1/assessments status; None when nothing was submitted
+    accepted_edges: list[Any]  # ProposedEdge, from the 201 body
+    findings: dict[str, Any]  # finding id -> ContextFinding, ALL findings (orchestrator clearance)
+    prompt_input: str  # canonical JSON of every captured input_data (call + repair)
 
 
 @dataclass
@@ -93,6 +133,7 @@ def build_task_request(
     *,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     now: datetime | None = None,
+    investigation_id: str | None = None,
 ) -> TaskRequest:
     """A ``TaskRequest`` from the manifest template task for ``agent``. Ids and times are
     volatile; the replay key strips them (spec §13.2), so fresh values are fine."""
@@ -103,7 +144,7 @@ def build_task_request(
     now = now or datetime.now(UTC)
     return TaskRequest(
         task_id=f"tsk_{_ulid()}",
-        investigation_id=f"inv_{_ulid()}",
+        investigation_id=investigation_id or f"inv_{_ulid()}",
         task_type=task.task_type,
         objective=manifest.objective,
         input_refs=list(task.input_refs),
@@ -123,8 +164,45 @@ def _value(x: Any) -> str:
     return str(getattr(x, "value", x))
 
 
-def evaluate(outcome: OutcomeLike, oracle: Oracle, agent: AgentId) -> list[str]:
-    """All gate violations for one pipeline outcome (empty = pass)."""
+def _status_violation(outcome: Any) -> list[str]:
+    status = _value(outcome.status)
+    if status == "COMPLETED":
+        return []
+    err = outcome.error
+    code = _value(getattr(err, "code", err)) if err is not None else "none"
+    return [f"pipeline status {status} (error {code}), expected COMPLETED"]
+
+
+def evaluate_analysis(run: AnalysisRun, oracle: Oracle) -> list[str]:
+    """Analysis gate (S4b FR-340 step 4, FR-331a beat-strict): a COMPLETED outcome, a 201 from
+    the Context Service and ``check_analysis`` with the server's ``accepted_edges``."""
+    violations = _status_violation(run.outcome)
+    assessment = run.outcome.assessment
+    if violations or assessment is None:
+        return violations or ["pipeline COMPLETED without an assessment"]
+    accepted: list[Any] | None = run.accepted_edges
+    if run.submit_status != 201:
+        violations.append(
+            f"Context Service answered {run.submit_status} to the assessment, expected 201"
+        )
+        accepted = None
+    violations.extend(
+        check_analysis(
+            oracle,
+            assessment,
+            run.findings,
+            prompt_input=run.prompt_input,
+            accepted_edges=accepted,
+        )
+    )
+    return violations
+
+
+def evaluate(outcome: Any, oracle: Oracle, agent: AgentId) -> list[str]:
+    """All gate violations for one pipeline outcome (empty = pass). For ``analysis-agent``,
+    ``outcome`` is an :class:`AnalysisRun`."""
+    if agent is AgentId.ANALYSIS:
+        return evaluate_analysis(outcome, oracle)
     violations: list[str] = []
     status = _value(outcome.status)
     if status != "COMPLETED":
@@ -155,6 +233,15 @@ def decide_and_write(
     return GateResult(passed=True, written=recorder.write(replay_root))
 
 
+def missing_specialist_recordings(replay_root: Path, scenario: str) -> list[Path]:
+    """Specialist recording directories ``analysis-agent`` needs that hold no recording."""
+    return [
+        d
+        for d in (replay_root / agent.value / scenario for agent in SPECIALISTS)
+        if not any(d.glob("*.json"))
+    ]
+
+
 def check_environment(env: dict[str, str]) -> None:
     if env.get("NEXUS_LLM_MODE", "").strip().lower() == "replay":
         raise Refused("NEXUS_LLM_MODE=replay: recording needs a live model; unset it or use live")
@@ -173,7 +260,7 @@ def extra_ca_file(env: dict[str, str]) -> Path | None:
 def report(result: GateResult, scenario: str, agent: AgentId, dry_run: bool) -> None:
     if result.passed:
         verb = "would write" if dry_run else "wrote"
-        print(f"PASS {agent} / {scenario}: oracle subset matched; {verb} recordings")
+        print(f"PASS {agent} / {scenario}: oracle gate passed; {verb} recordings")
         if result.written is not None:
             print(f"  {result.written}")
         return
@@ -194,6 +281,28 @@ def _pipeline_run(agent: AgentId) -> Any:
     return run
 
 
+def live_provider(model: str, env: dict[str, str]) -> Any:
+    """The live model provider (the one place a real ``OpenAIProvider`` is built). Tests replace
+    this function with a scripted provider."""
+    from pydantic import SecretStr
+
+    from nexus_shared.llm import OpenAIProvider, build_ssl_context
+
+    return OpenAIProvider(
+        model=model,
+        api_key=SecretStr(env["OPENAI_API_KEY"]),
+        timeout_s=OPENAI_TIMEOUT_S,
+        max_retries=OPENAI_MAX_RETRIES,
+        ssl_context=build_ssl_context(extra_ca_file(env)),
+    )
+
+
+async def _aclose(provider: Any) -> None:
+    aclose = getattr(provider, "aclose", None)
+    if aclose is not None:
+        await aclose()
+
+
 async def run_live(
     request: TaskRequest,
     manifest: ScenarioManifest,
@@ -202,19 +311,11 @@ async def run_live(
     *,
     agent: AgentId,
 ) -> tuple[Any, Recorder]:
-    from pydantic import SecretStr
-
-    from nexus_shared.llm import OpenAIProvider, RecordingProvider, TokenBudget, build_ssl_context
+    from nexus_shared.llm import RecordingProvider, TokenBudget
 
     run = _pipeline_run(agent)
 
-    inner = OpenAIProvider(
-        model=env.get("OPENAI_MODEL_EXTRACT") or DEFAULT_MODEL,
-        api_key=SecretStr(env["OPENAI_API_KEY"]),
-        timeout_s=OPENAI_TIMEOUT_S,
-        max_retries=OPENAI_MAX_RETRIES,
-        ssl_context=build_ssl_context(extra_ca_file(env)),
-    )
+    inner = live_provider(env.get("OPENAI_MODEL_EXTRACT") or DEFAULT_MODEL, env)
     recorder = RecordingProvider(inner)
     outcome = await run(
         request,
@@ -224,6 +325,147 @@ async def run_live(
         budget=TokenBudget(request.token_budget),
     )
     return outcome, recorder
+
+
+def _inproc_stack() -> Any:
+    """``scripts/inproc_stack.py`` (a sibling module, not a package)."""
+    if str(SCRIPTS_DIR) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+    import inproc_stack
+
+    return inproc_stack
+
+
+async def run_live_analysis(
+    manifest: ScenarioManifest,
+    data_root: Path,
+    replay_root: Path,
+    env: dict[str, str],
+    *,
+    max_tokens: int,
+) -> tuple[AnalysisRun, Recorder]:
+    """FR-340 steps 1-3 (see the module docstring). Raises :class:`Refused` when a specialist
+    replay does not complete (missing or stale recording): no live call is made then."""
+    from nexus_analysis.pipeline import run as analysis_run
+    from nexus_contracts.api.assessments import AssessmentSubmissionResponse
+    from nexus_contracts.api.context import ContextInvestigationCreate, InvestigationContext
+    from nexus_contracts.scenario import load_agent_manifest
+    from nexus_shared.llm import RecordingProvider, ReplayLLMProvider, TokenBudget
+    from nexus_shared.security import ORCHESTRATOR, TASK_GRANT_HEADER
+    from nexus_shared.task_grant import mint
+
+    ips = _inproc_stack()
+    scenario = manifest.scenario_id
+    agent_manifest = load_agent_manifest(data_root / "agent-manifests" / f"{scenario}.json")
+    fixtures_root = data_root / "fixtures"
+    (template,) = [t for t in manifest.template.tasks if t.agent is AgentId.ANALYSIS]
+
+    with tempfile.TemporaryDirectory(prefix="nexus-record-") as tmp:
+        async with await ips.context_only(Path(tmp)) as cs:
+            orchestrator = cs.client(ORCHESTRATOR)
+            investigation_id = f"inv_{_ulid()}"
+            body = ContextInvestigationCreate.from_manifest(investigation_id, manifest)
+            r = await orchestrator.post("/v1/investigations", json=body.model_dump(mode="json"))
+            if r.status_code != 201:
+                raise RuntimeError(f"creating the investigation failed: {r.status_code}")
+
+            # 2. Specialists in replay, batches submitted as each agent.
+            replay = ReplayLLMProvider(replay_root)
+            used = 0
+            for agent in SPECIALISTS:
+                request = build_task_request(
+                    manifest, agent, max_tokens=max_tokens, investigation_id=investigation_id
+                )
+                outcome = await _pipeline_run(agent)(
+                    request,
+                    provider=replay,
+                    manifest=agent_manifest,
+                    fixtures_root=fixtures_root,
+                    budget=TokenBudget(request.token_budget),
+                )
+                if _status_violation(outcome):
+                    raise Refused(
+                        f"{agent} replay of {scenario} did not complete "
+                        f"({_status_violation(outcome)[0]}); its recording under "
+                        f"{replay_root / agent.value / scenario} is missing or stale: re-record "
+                        f"it with --agent {agent}"
+                    )
+                used += outcome.usage.total_tokens
+                if outcome.batch is not None:
+                    submitted = await cs.agent_client(agent).submit_batch(outcome.batch)
+                    if submitted.error is not None:
+                        raise RuntimeError(f"{agent} batch rejected: {submitted.error.value}")
+
+            # 3. Analysis live, with a real reader and a minted grant (FR-310 request shape).
+            deadline = datetime.now(UTC) + ANALYSIS_DEADLINE
+            task_id = f"tsk_{_ulid()}"
+            grant = mint(
+                ips.GRANT_SECRET.encode(),
+                task_id=task_id,
+                investigation_id=investigation_id,
+                exp=deadline + ANALYSIS_GRANT_GRACE,
+            )
+            request = TaskRequest(
+                task_id=task_id,
+                investigation_id=investigation_id,
+                task_type=template.task_type,
+                objective=manifest.objective,
+                input_refs=[],
+                scenario_id=scenario,
+                classification_ceiling=Classification.DEMO_MID,
+                attempt=1,
+                token_budget=max(1, max_tokens - used),
+                deadline=deadline,
+                contract_version=ANALYSIS_CONTRACT_VERSION,
+                trace_context=TraceContext(
+                    traceparent=f"00-{os.urandom(16).hex()}-{os.urandom(8).hex()}-01"
+                ),
+                missing_sources=[],
+                task_grant=grant,
+            )
+            inner = live_provider(env.get("OPENAI_MODEL_ANALYSIS") or DEFAULT_ANALYSIS_MODEL, env)
+            capture = ips.CapturingProvider(inner)
+            recorder = RecordingProvider(capture)
+            try:
+                outcome = await analysis_run(
+                    request,
+                    provider=recorder,
+                    manifest=agent_manifest,
+                    fixtures_root=fixtures_root,
+                    budget=TokenBudget(request.token_budget),
+                    context=cs.agent_client(AgentId.ANALYSIS).reader(
+                        investigation_id, task_id, grant
+                    ),
+                )
+            finally:
+                await _aclose(inner)
+
+            # 4. Submit; read back every finding (orchestrator clearance: DEMO-HIGH included).
+            submit_status: int | None = None
+            accepted: list[Any] = []
+            if outcome.assessment is not None:
+                analysis_http = cs.client(AgentId.ANALYSIS.value, {TASK_GRANT_HEADER: grant})
+                r = await analysis_http.post(
+                    "/v1/assessments", json=outcome.assessment.model_dump(mode="json")
+                )
+                submit_status = r.status_code
+                if r.status_code in (200, 201):
+                    accepted = AssessmentSubmissionResponse.model_validate(r.json()).accepted_edges
+            r = await orchestrator.get(f"/v1/investigations/{investigation_id}/context")
+            r.raise_for_status()
+            ctx = InvestigationContext.model_validate(r.json())
+
+    prompt_input = json.dumps(capture.inputs, sort_keys=True, ensure_ascii=False, default=str)
+    return (
+        AnalysisRun(
+            outcome=outcome,
+            submit_status=submit_status,
+            accepted_edges=accepted,
+            findings={f.id: f for f in ctx.findings},
+            prompt_input=prompt_input,
+        ),
+        recorder,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -242,23 +484,39 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             raise Refused(f"unknown agent {args.agent!r}") from exc
         if agent not in SUPPORTED_AGENTS:
-            raise Refused(
-                f"{agent} has no live pipeline yet (supported: sigint-agent, geoint-agent)"
-            )
+            supported = ", ".join(sorted(a.value for a in SUPPORTED_AGENTS))
+            raise Refused(f"{agent} has no live pipeline yet (supported: {supported})")
         check_environment(env)
         scenario_dir = args.data_root / "scenarios" / args.scenario
         if not (scenario_dir / "manifest.yaml").is_file():
             raise Refused(f"unknown scenario {args.scenario!r} under {args.data_root}")
         manifest = load_manifest(scenario_dir)
         max_tokens = int(env.get("NEXUS_MAX_TOKENS_PER_INVESTIGATION") or DEFAULT_MAX_TOKENS)
-        request = build_task_request(manifest, agent, max_tokens=max_tokens)
+        if agent is AgentId.ANALYSIS:
+            missing = missing_specialist_recordings(args.replay_root, args.scenario)
+            if missing:
+                lines = "".join(f"\n  - {d}" for d in missing)
+                raise Refused(
+                    f"analysis-agent needs the committed specialist recordings of "
+                    f"{args.scenario}; missing:{lines}\nrecord them first with --agent "
+                    f"sigint-agent / --agent geoint-agent"
+                )
+            if not (args.data_root / "agent-manifests" / f"{args.scenario}.json").is_file():
+                raise Refused(f"no agent manifest for {args.scenario!r} under {args.data_root}")
+            outcome, recorder = asyncio.run(
+                run_live_analysis(
+                    manifest, args.data_root, args.replay_root, env, max_tokens=max_tokens
+                )
+            )
+        else:
+            request = build_task_request(manifest, agent, max_tokens=max_tokens)
+            outcome, recorder = asyncio.run(
+                run_live(request, manifest, args.data_root / "fixtures", env, agent=agent)
+            )
     except Refused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 
-    outcome, recorder = asyncio.run(
-        run_live(request, manifest, args.data_root / "fixtures", env, agent=agent)
-    )
     result = decide_and_write(
         outcome, manifest.oracle, agent, recorder, args.replay_root, args.dry_run
     )

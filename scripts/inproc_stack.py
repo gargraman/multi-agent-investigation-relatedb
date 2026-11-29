@@ -22,8 +22,9 @@ Usage (inside an async test)::
         s.prompt_inputs(AgentId.ANALYSIS)        # what the analysis model was given
         await s.graph("MATCH (a:Assessment) RETURN a.id AS id")
 
-Seams for later tasks: ``Stack`` keeps each agent's settings and provider, so another start mode
-(e.g. a context-only run) can be added beside :func:`stack` without changing its callers.
+:func:`context_only` starts the Context Service alone (same env, tokens and grant secret) and
+returns a :class:`CsHandle` with per-caller HTTP clients; ``scripts/record_replay.py --agent
+analysis-agent`` drives the specialists and analysis pipelines against it directly.
 
 Not a CLI: import it from tests (``tests/e2e/conftest.py`` puts ``scripts/`` on ``sys.path``).
 """
@@ -60,6 +61,7 @@ from nexus_geoint.spec import GEOINT
 from nexus_orchestrator.main import create_app as create_orchestrator
 from nexus_orchestrator.settings import OrchestratorSettings
 from nexus_shared.agent.app import create_agent_app
+from nexus_shared.agent.context_client import ContextServiceClient
 from nexus_shared.agent.runner import TaskRunner
 from nexus_shared.agent.settings import AgentSettings
 from nexus_shared.agent.settings import load_token_registry as agent_token_registry
@@ -76,8 +78,11 @@ __all__ = [
     "ENV",
     "GRANT_SECRET",
     "TOKENS",
+    "CapturingProvider",
+    "CsHandle",
     "Stack",
     "analysis_output",
+    "context_only",
     "geoint_output",
     "run_investigation",
     "scripted",
@@ -450,18 +455,7 @@ async def stack(
         exits.callback(root.setLevel, old_level)
         exits.callback(root.removeHandler, capture)
 
-        cs_settings = ContextServiceSettings(
-            service_token=TOKENS[CONTEXT_SERVICE],
-            relate_store_path=tmp / "relate-store",
-            task_grant_secret=ENV["NEXUS_TASK_GRANT_SECRET"],
-        )
-        cs_app = create_context_service(
-            cs_settings,
-            token_registry=cs_token_registry(ENV),
-            span_exporter=InMemorySpanExporter(),
-        )
-        await _enter_tagged(exits, cs_app, CONTEXT_SERVICE)
-        router.mount(CONTEXT_SERVICE, cs_app)
+        cs_app = await _start_context_service(exits, tmp, router)
 
         nodes: dict[AgentId, _AgentNode] = {}
         for agent in enabled:
@@ -516,6 +510,79 @@ async def stack(
             agents=nodes,
             _logs=capture,
         )
+
+
+async def _start_context_service(exits: AsyncExitStack, tmp: Path, router: Router) -> FastAPI:
+    """The real Context Service on a temp Relate store, mounted on ``router``; its lifespan is
+    closed by ``exits``."""
+    cs_settings = ContextServiceSettings(
+        service_token=TOKENS[CONTEXT_SERVICE],
+        relate_store_path=tmp / "relate-store",
+        task_grant_secret=ENV["NEXUS_TASK_GRANT_SECRET"],
+    )
+    cs_app = create_context_service(
+        cs_settings,
+        token_registry=cs_token_registry(ENV),
+        span_exporter=InMemorySpanExporter(),
+    )
+    await _enter_tagged(exits, cs_app, CONTEXT_SERVICE)
+    router.mount(CONTEXT_SERVICE, cs_app)
+    return cs_app
+
+
+@dataclass
+class CsHandle:
+    """A Context Service started alone by :func:`context_only`. Clients it hands out are closed
+    with it. Use as ``async with await context_only(tmp) as cs:`` or call :meth:`aclose`."""
+
+    app: FastAPI
+    router: Router
+    _exits: AsyncExitStack
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{HOSTS[CONTEXT_SERVICE]}"
+
+    def client(self, caller: str, headers: Mapping[str, str] | None = None) -> httpx.AsyncClient:
+        """A raw HTTP client authenticated as ``caller`` (an ``AgentId`` value or
+        ``orchestrator``), with extra default ``headers``."""
+        http = httpx.AsyncClient(
+            transport=self.router,
+            base_url=self.base_url,
+            headers={"Authorization": f"Bearer {TOKENS[caller]}", **(headers or {})},
+        )
+        self._exits.push_async_callback(http.aclose)
+        return http
+
+    def agent_client(self, agent: AgentId) -> ContextServiceClient:
+        """The agent runtime's own Context Service client, as ``agent``."""
+        client = ContextServiceClient(
+            self.base_url, TOKENS[agent.value], transport=self.router, backoff_s=0.05
+        )
+        self._exits.push_async_callback(client.aclose)
+        return client
+
+    async def aclose(self) -> None:
+        await self._exits.aclose()
+
+    async def __aenter__(self) -> CsHandle:
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.aclose()
+
+
+async def context_only(tmp: Path) -> CsHandle:
+    """Start only the Context Service (no orchestrator, no agents) on a store under ``tmp``,
+    with the same tokens and grant secret as :func:`stack`."""
+    exits = AsyncExitStack()
+    router = Router()
+    try:
+        app = await _start_context_service(exits, tmp, router)
+    except BaseException:
+        await exits.aclose()
+        raise
+    return CsHandle(app=app, router=router, _exits=exits)
 
 
 async def _close_provider(provider: LLMProvider) -> None:
