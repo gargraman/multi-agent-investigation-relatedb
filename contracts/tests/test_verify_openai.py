@@ -46,3 +46,42 @@ def test_probe_output_citing_a_foreign_handle_fails() -> None:
     assert vo.probe_violations(_output("HDL-ALPHA-1 linked to HDL-BRAVO-1.")) == [
         "C1.statement references an id outside its candidate"
     ]
+
+
+def _analysis_output(*aliases: str):
+    from nexus_analysis.schemas import AnalysisLlmOutput
+
+    return AnalysisLlmOutput.model_validate(
+        {
+            "summary": "s",
+            "conclusions": [
+                {
+                    "statement": "c",
+                    "kind": "INFERENCE",
+                    "confidence": 0.4,
+                    "confidence_band": "LOW",
+                    "supporting_findings": list(aliases),
+                    "limitations": [],
+                }
+            ],
+            "contradictions": [],
+            "information_gaps": [],
+            "follow_up_questions": [],
+            "proposed_edges": [],
+        }
+    )
+
+
+def test_analysis_probe_input_is_aliased_and_id_free() -> None:
+    import json
+
+    text = json.dumps(vo.ANALYSIS_PROBE_INPUT)
+    assert [f["alias"] for f in vo.ANALYSIS_PROBE_INPUT["findings"]] == ["F1", "F2"]
+    assert "fnd_" not in text and "grant" not in text
+
+
+def test_analysis_probe_flags_unknown_alias() -> None:
+    assert vo.analysis_probe_violations(_analysis_output("F1", "F2")) == []
+    assert vo.analysis_probe_violations(_analysis_output("F1", "F3")) == [
+        "unknown finding alias(es): F3"
+    ]

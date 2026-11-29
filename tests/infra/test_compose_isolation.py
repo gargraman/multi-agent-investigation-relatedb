@@ -48,7 +48,8 @@ def test_frontend_cannot_reach_context_or_agents(services: dict) -> None:
 
 def test_agent_volume_sources_are_an_exact_allowlist(services: dict) -> None:
     """Every ``*-agent`` mounts exactly: its state volume, the oracle-free agent manifests, its own
-    fixtures and its own replay recordings. Anything broader (e.g. ``../../data``) fails."""
+    fixtures and its own replay recordings. Anything broader (e.g. ``../../data``) fails. The
+    analysis agent has no fixtures (it reads findings through the Context Service, S4b)."""
     agents = [n for n in services if n.endswith("-agent")]
     assert agents, "no *-agent services found"
     for name in agents:
@@ -59,6 +60,8 @@ def test_agent_volume_sources_are_an_exact_allowlist(services: dict) -> None:
             f"../../data/fixtures/{short}",
             f"../../data/replay/{name}",
         }
+        if name == "analysis-agent":
+            allowed.remove("../../data/fixtures/analysis")
         sources = [s.rstrip("/") for s in _volume_sources(services[name])]
         assert sorted(sources) == sorted(allowed), (name, sources)
 
@@ -83,6 +86,15 @@ def test_read_only_data_mounts(services: dict) -> None:
 
 def test_geoint_networks_are_context_and_egress(services: dict) -> None:
     assert sorted(services["geoint-agent"]["networks"]) == ["nexus-context", "nexus-egress"]
+
+
+def test_analysis_networks_are_context_and_egress(services: dict) -> None:
+    svc = services["analysis-agent"]
+    assert sorted(svc["networks"]) == ["nexus-context", "nexus-egress"]
+    assert svc["build"]["args"]["PACKAGE"] == "nexus-analysis"
+    env = svc["environment"]
+    assert env["OPENAI_MODEL_ANALYSIS"] == "${OPENAI_MODEL_ANALYSIS:-gpt-5.4-2026-03-05}"
+    assert "OPENAI_MODEL_EXTRACT" not in env
 
 
 def test_orchestrator_enables_both_specialists(services: dict) -> None:

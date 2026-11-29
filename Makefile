@@ -63,7 +63,7 @@ reset: ## Stop and WIPE the Relate store + SQLite volumes (asks first)
 # Host-side LLM tooling: loads .env into the process (values never echoed).
 WITH_ENV = set -a && . ./.env && set +a &&
 
-verify-openai: .env ## (S2) List models + strict-schema probe for OPENAI_MODEL_EXTRACT
+verify-openai: .env ## (S2, S4b) List models + strict-schema probes for OPENAI_MODEL_EXTRACT and OPENAI_MODEL_ANALYSIS
 	@$(WITH_ENV) uv run python scripts/verify_openai.py
 
 record-replay: .env ## Oracle-gated live recording: make record-replay SCENARIO=contradiction [AGENT=geoint-agent]
