@@ -1,4 +1,4 @@
-"""Investigation terminal policy for specialists (FR-124; S2 FR-007 as revised by G1; §8.2, §8.4).
+"""Investigation terminal policy (FR-124; S2 FR-007 as revised by G1; S4b FR-311; §8.2, §8.4).
 
 Evaluated only once **every task row is terminal** and no failed task still has a retry window
 open (``TaskOutcome.retry_open``). ``tasks`` must be in manifest template order. A RUNNING
@@ -8,9 +8,15 @@ investigation can only end PARTIAL or FAILED (§8.2 has no RUNNING→COMPLETED e
 Situation (all task rows terminal, none retry-open)        Investigation
 =========================================================  ==================================
 no task rows at all (no template agent enabled)            FAILED  (agent_not_enabled)
-every specialist task COMPLETED (≥1)                       PARTIAL (agent_not_enabled)
-some specialist COMPLETED, some task not                   PARTIAL (reason of first non-COMPLETED)
 no specialist COMPLETED                                    FAILED  (reason of first non-COMPLETED)
+**analysis row**, analysis and every specialist COMPLETED  COMPLETED
+**analysis row** COMPLETED, a specialist not               PARTIAL (first non-COMPLETED specialist)
+**analysis row** not COMPLETED (no re-dispatch left)       PARTIAL (the analysis task's reason)
+no analysis row, ``analysis_enabled``                      undecided: ``advance_to_analysis``
+                                                           creates the row or ends it
+                                                           PARTIAL(budget_exceeded) (FR-310)
+every specialist task COMPLETED (≥1), analysis disabled    PARTIAL (agent_not_enabled)
+some specialist COMPLETED, some not, analysis disabled     PARTIAL (reason of first non-COMPLETED)
 =========================================================  ==================================
 
 Notes:
@@ -18,8 +24,12 @@ Notes:
 - "Reason of the first non-COMPLETED task" is that task's ``status_reason``, in template order.
   Without one: TIMED_OUT gives ``deadline_exceeded``, anything else ``analysis_policy_unmet``. There
   is no ``cancelled`` ErrorCode, and a user-cancelled investigation never reaches ``decide``.
-- The all-specialists-COMPLETED row is the S2 demo path: SIGINT COMPLETED, GEOINT and Analysis
-  skipped. The analysis agent is not enabled yet, so the investigation stays PARTIAL.
+- The analysis-disabled rows are the S2/S3 path (the analysis agent not in
+  ``NEXUS_ENABLED_AGENTS``, or no analysis task in the template): ``agent_not_enabled`` appears
+  only there. An analysis row exists only after ≥1 specialist COMPLETED (FR-310); a row without
+  one falls through to the specialist rules.
+- "Missing" specialists are the task rows, as everywhere here: an agent that was not enabled has
+  no row and is not counted.
 - FR-007 says "SIGINT COMPLETED". This generalises it to "a specialist COMPLETED" (§8.4: analysis
   runs if at least one specialist completed).
 - Row 1: FR-007's "otherwise FAILED(analysis_policy_unmet)" would hide the real cause, so the
@@ -50,7 +60,7 @@ class TaskOutcome:
 @dataclass(frozen=True)
 class TerminalDecision:
     status: InvestigationStatus
-    reason: ErrorCode
+    reason: ErrorCode | None  # None only for COMPLETED
 
 
 def _reason(task: TaskOutcome) -> ErrorCode:
@@ -63,8 +73,14 @@ def _reason(task: TaskOutcome) -> ErrorCode:
     return ErrorCode.ANALYSIS_POLICY_UNMET
 
 
-def decide(tasks: Sequence[TaskOutcome], skipped: Sequence[AgentId]) -> TerminalDecision | None:
-    """``None`` while any task is non-terminal or still has a retry window open.
+def decide(
+    tasks: Sequence[TaskOutcome],
+    skipped: Sequence[AgentId],
+    *,
+    analysis_enabled: bool = False,
+) -> TerminalDecision | None:
+    """``None`` while any task is non-terminal or still has a retry window open, and (with
+    ``analysis_enabled``) while the analysis task is still to be created.
 
     ``tasks`` must be in manifest template order. ``skipped`` no longer changes the outcome: it
     is kept for the callers that already pass it (the RUNNING event lists it).
@@ -75,6 +91,18 @@ def decide(tasks: Sequence[TaskOutcome], skipped: Sequence[AgentId]) -> Terminal
         return TerminalDecision(InvestigationStatus.FAILED, ErrorCode.AGENT_NOT_ENABLED)
     specialists = [t for t in tasks if t.agent_id in SPECIALISTS]
     done = [t for t in specialists if t.state is OrchestratorTaskState.COMPLETED]
+    analysis = next((t for t in tasks if t.agent_id is AgentId.ANALYSIS), None)
+    if done and analysis is not None:  # FR-311
+        if analysis.state is not OrchestratorTaskState.COMPLETED:
+            return TerminalDecision(InvestigationStatus.PARTIAL, _reason(analysis))
+        missing = next(
+            (t for t in specialists if t.state is not OrchestratorTaskState.COMPLETED), None
+        )
+        if missing is None:
+            return TerminalDecision(InvestigationStatus.COMPLETED, None)
+        return TerminalDecision(InvestigationStatus.PARTIAL, _reason(missing))
+    if done and analysis_enabled:
+        return None  # FR-310: the analysis phase is next (or PARTIAL(budget_exceeded))
     if specialists and len(done) == len(specialists):
         return TerminalDecision(InvestigationStatus.PARTIAL, ErrorCode.AGENT_NOT_ENABLED)
     failing = next((t for t in tasks if t.state is not OrchestratorTaskState.COMPLETED), None)

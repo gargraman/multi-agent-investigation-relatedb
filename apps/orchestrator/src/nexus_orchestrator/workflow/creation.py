@@ -7,13 +7,15 @@ S2 spec FR-002, FR-008).
    background retrier simply re-POST it.
 3. Once registered, **start** in one transaction (FR-002, G1): ``CREATED → RUNNING`` with
    ``skipped_agents`` (template agents not in ``NEXUS_ENABLED_AGENTS``) on the event, then one
-   ``PENDING`` task row (attempt 1) per enabled template task, each with its own
-   ``task.status_changed``. With no enabled template agent the same transaction ends it
-   ``RUNNING → FAILED (agent_not_enabled)`` (``workflow/terminal.py``).
+   ``PENDING`` task row (attempt 1) per enabled template **specialist** task, each with its own
+   ``task.status_changed``. The analysis row is created later, once the specialists are done
+   (S4b FR-310a, ``workflow/analysis.py``). With no enabled template agent the same transaction
+   ends it ``RUNNING → FAILED (agent_not_enabled)`` (``workflow/terminal.py``).
 4. Hand the investigation to the poller, which dispatches and polls (``workflow/poller.py``).
 
-Resume sweep (§8.6, ADR-008 F1): ``CREATED`` → re-register → start; ``RUNNING`` → a new driver
-that re-POSTs ``PENDING`` tasks (same attempt) and polls ``DISPATCHED``/``RUNNING`` ones.
+Resume sweep (§8.6, ADR-008 F1): ``CREATED`` → re-register → start; ``RUNNING`` and ``ANALYZING``
+(S4b FR-313) → a new driver that re-POSTs ``PENDING`` tasks (same attempt) and polls
+``DISPATCHED``/``RUNNING`` ones.
 
 E4 (FR-008): while any enabled agent's card says ``llm_mode=replay``, an objective other than the
 template's is refused (``ReplayObjectiveLocked`` → ``422 replay_objective_locked``).
@@ -37,6 +39,7 @@ from opentelemetry.trace import Link, Tracer
 from nexus_contracts.api.context import ContextInvestigationCreate
 from nexus_contracts.api.investigations import Investigation, InvestigationCreateRequest
 from nexus_contracts.api.states import InvestigationStatus
+from nexus_contracts.common import AgentId
 from nexus_contracts.events.timeline import InvestigationStatusChanged, TimelineEventType
 from nexus_contracts.scenario.manifest import ScenarioManifest
 from nexus_orchestrator.clock import Clock, SystemClock
@@ -230,8 +233,8 @@ class InvestigationWorkflow:
                 now + timedelta(seconds=self.settings.task_deadline_seconds), inv.deadline
             )
             for template in manifest.template.tasks:
-                if template.agent not in enabled:
-                    continue
+                if template.agent not in enabled or template.agent is AgentId.ANALYSIS:
+                    continue  # analysis: created after the specialists (FR-310a)
                 await self.repo.insert_task(
                     tx,
                     task_id=new_task_id(),
@@ -269,15 +272,18 @@ class InvestigationWorkflow:
 
     async def resume_sweep(self) -> dict[str, int]:
         """Re-POST the idempotent create for every ``CREATED`` investigation (and start it once
-        registered); start a driver for every ``RUNNING`` one. Never raises for Context Service
-        or agent failures: those go to the background retrier / the drivers."""
+        registered); start a driver for every ``RUNNING``/``ANALYZING`` one. Never raises for
+        Context Service or agent failures: those go to the background retrier / the drivers."""
         ids = await self.repo.list_ids_with_status(InvestigationStatus.CREATED)
         manifests = await self.catalog.all()
         counts = {o.value: 0 for o in RegistrationOutcome} | {"skipped": 0}
         for investigation_id in ids:
             outcome = await self._resume_one(investigation_id, manifests)
             counts[outcome] += 1
-        running = await self.repo.list_ids_with_status(InvestigationStatus.RUNNING)
+        running = [
+            *await self.repo.list_ids_with_status(InvestigationStatus.RUNNING),
+            *await self.repo.list_ids_with_status(InvestigationStatus.ANALYZING),
+        ]
         for investigation_id in running:
             self.poller.ensure(investigation_id, resumed=True)  # FR-127: poll before deadlines
         counts["running_resumed"] = len(running)

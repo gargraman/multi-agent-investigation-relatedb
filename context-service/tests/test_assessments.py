@@ -1,8 +1,8 @@
 """``POST /v1/assessments``: write, idempotency, receipt-based citation check, retraction race
 (S4a FR-207, FR-209..212, FR-211a, AC7-s, Trust-a, Review Focus 1-2).
 
-Real embedded Relate store per test. The analysis-agent token is injected into the registry (it is
-not in settings OPTIONAL_CALLERS until S4b)."""
+Real embedded Relate store per test. The analysis-agent token is injected into the registry
+directly (settings require it from S4b, but these tests build the registry themselves)."""
 
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass

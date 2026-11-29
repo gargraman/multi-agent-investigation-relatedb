@@ -306,7 +306,13 @@ def test_task_deadline_reads_the_documented_env_name(make_settings, monkeypatch)
     "overrides,message",
     [
         ({"nexus_enabled_agents": "sigint-agent,sigint-agent"}, "duplicates"),
-        ({"nexus_enabled_agents": "analysis-agent"}, "S4"),
+        (  # S4b: the analysis agent can be enabled, but only with a grant secret
+            {
+                "nexus_enabled_agents": "analysis-agent",
+                "nexus_agent_urls": {"analysis-agent": "http://analysis:8000"},
+            },
+            "NEXUS_TASK_GRANT_SECRET",
+        ),
         ({"nexus_enabled_agents": "geoint-agent"}, "no URL"),
         ({"nexus_agent_urls": {"sigint-agent": "ftp://x"}}, "http(s)"),
         ({"nexus_enabled_agents": "nope-agent"}, "nope-agent"),

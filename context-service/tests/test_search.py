@@ -1,7 +1,7 @@
 """``POST /v1/search`` structured, clearance-filtered search (S4a FR-208, FR-204/205, AC18-a).
 
-Real embedded Relate store per test. The analysis-agent token is injected into the registry (it is
-not in settings OPTIONAL_CALLERS until S4b)."""
+Real embedded Relate store per test. The analysis-agent token is injected into the registry
+directly (settings require it from S4b, but these tests build the registry themselves)."""
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass

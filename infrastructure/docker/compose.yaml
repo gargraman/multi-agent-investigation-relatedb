@@ -31,6 +31,7 @@ services:
       NEXUS_TOKEN_ORCHESTRATOR: ${NEXUS_TOKEN_ORCHESTRATOR:?run make secrets}
       NEXUS_TOKEN_SIGINT_AGENT: ${NEXUS_TOKEN_SIGINT_AGENT:?run make secrets}
       NEXUS_TOKEN_GEOINT_AGENT: ${NEXUS_TOKEN_GEOINT_AGENT:?run make secrets}
+      NEXUS_TOKEN_ANALYSIS_AGENT: ${NEXUS_TOKEN_ANALYSIS_AGENT:?run make secrets}
       # S4b FR-352: verifies the analysis task grant; startup fails without it. Non-secret dev
       # default; set NEXUS_TASK_GRANT_SECRET in .env to override. Never logged.
       NEXUS_TASK_GRANT_SECRET: ${NEXUS_TASK_GRANT_SECRET:-nexus-dev-task-grant-secret-not-for-prod}
@@ -60,8 +61,10 @@ services:
       # S1: nothing leaves CREATED until the workflow lands (S3), so the spec default of 2 would
       # block the third create. Restoring the default of 2 is deferred to S3b.
       NEXUS_MAX_CONCURRENT_INVESTIGATIONS: ${NEXUS_MAX_CONCURRENT_INVESTIGATIONS:-20}
-      NEXUS_ENABLED_AGENTS: sigint-agent,geoint-agent
-      NEXUS_AGENT_URLS: '{"sigint-agent":"http://sigint-agent:8000","geoint-agent":"http://geoint-agent:8000"}'
+      NEXUS_ENABLED_AGENTS: sigint-agent,geoint-agent,analysis-agent
+      NEXUS_AGENT_URLS: '{"sigint-agent":"http://sigint-agent:8000","geoint-agent":"http://geoint-agent:8000","analysis-agent":"http://analysis-agent:8000"}'
+      # S4b FR-350: signs the analysis task grant; must match the Context Service's value.
+      NEXUS_TASK_GRANT_SECRET: ${NEXUS_TASK_GRANT_SECRET:-nexus-dev-task-grant-secret-not-for-prod}
     volumes:
       - orchestrator-state:/data
       - ../../data/scenarios:/app/data/scenarios:ro   # manifests only; never fixtures
@@ -70,6 +73,7 @@ services:
       context-service: {condition: service_healthy}
       sigint-agent: {condition: service_healthy}
       geoint-agent: {condition: service_healthy}
+      analysis-agent: {condition: service_healthy}
     stop_grace_period: 15s
     deploy:
       resources:
@@ -187,7 +191,6 @@ services:
       - ../../data/replay/analysis-agent:/app/data/replay/analysis-agent:ro
     # nexus-context: orchestrator <-> agent <-> Context Service (internal, no egress).
     # nexus-egress: OpenAI only. Not on nexus-app, so the frontend cannot reach the agent.
-    # Not in the orchestrator's NEXUS_ENABLED_AGENTS yet (S4b Task 6 enables it).
     networks: [nexus-context, nexus-egress]
     depends_on:
       context-service: {condition: service_healthy}

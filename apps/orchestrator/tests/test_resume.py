@@ -123,7 +123,10 @@ async def test_resume_repost_pending_same_attempt_and_deadline(make_app) -> None
     assert body.attempt == 2 and body.token_budget == 12345
     assert body.deadline == stored
     # the request is a pure function of stored state, so a re-POST is byte-identical
-    assert body.model_dump_json() == build_request(inv, task, manifest).model_dump_json()
+    assert (
+        body.model_dump_json()
+        == build_request(inv, task, manifest, tasks=[task], grant_secret=None).model_dump_json()
+    )
     assert task.attempt == 2 and task.deadline == stored
 
 

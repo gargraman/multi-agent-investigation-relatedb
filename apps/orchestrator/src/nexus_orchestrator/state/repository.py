@@ -447,6 +447,16 @@ class Repository:
             (tokens, iso(now), investigation_id),
         )
 
+    async def set_assessment_id(
+        self, tx: Transaction, investigation_id: str, assessment_id: str, now: datetime
+    ) -> None:
+        """The analysis task's committed assessment (§8.7 ``investigations.assessment_id``)."""
+        await tx.execute(
+            """UPDATE investigations SET assessment_id = ?, updated_at = ?,
+               version = version + 1 WHERE id = ?""",
+            (assessment_id, iso(now), investigation_id),
+        )
+
     async def set_context_closed(
         self, tx: Transaction, investigation_id: str, closed: bool, now: datetime
     ) -> None:

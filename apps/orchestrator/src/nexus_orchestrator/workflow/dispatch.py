@@ -36,6 +36,13 @@ therefore derived from stored state: the task row, the manifest, and the investi
 span is a child of that same context, and the instrumented client puts the HTTP span's
 ``traceparent`` in the header, so everything stays in one trace; the agent's ``task.run`` becomes
 a sibling of ``a2a.submit`` instead of its child. That is the price of a stable body.
+
+**The analysis task (S4b FR-310, FR-312, FR-313, FR-350)** gets three more derived fields:
+``missing_sources`` (the specialist rows not COMPLETED, in template order; they are final before
+the analysis row exists, so the list never changes), ``classification_ceiling = DEMO-MID`` with
+no ``input_refs``, and ``task_grant`` minted from the stored deadline (``exp = deadline + 60 s``).
+``mint`` is deterministic, so a re-POST of the same attempt carries the same grant (the agent's
+dedup holds), and attempt 2, whose deadline is fresh, carries a fresh one. No column is needed.
 """
 
 from __future__ import annotations
@@ -43,7 +50,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import timedelta
 
 from opentelemetry import context as otel_context
 from opentelemetry import propagate
@@ -52,7 +60,7 @@ from opentelemetry.trace import Tracer
 from nexus_contracts.a2a.task import AgentTaskStatus, TaskRequest, TraceContext
 from nexus_contracts.api.errors import CATEGORY_BY_CODE, ErrorCode
 from nexus_contracts.api.states import OrchestratorTaskState
-from nexus_contracts.common import Classification, ClassificationRank
+from nexus_contracts.common import AgentId, Classification, ClassificationRank
 from nexus_contracts.events.timeline import TimelineEventType
 from nexus_contracts.scenario.manifest import ScenarioManifest
 from nexus_orchestrator.clock import Clock, SystemClock
@@ -66,10 +74,17 @@ from nexus_orchestrator.state.repository import (
     Repository,
     TaskRecord,
 )
+from nexus_orchestrator.workflow.terminal import SPECIALISTS
+from nexus_shared.task_grant import mint
 
 log = logging.getLogger(__name__)
 
 CONTRACT_VERSION = "1.1"
+# FR-350: the grant outlives the task deadline by this much (the agent's +5 s self-cancel grace
+# and the submit that follows it).
+GRANT_GRACE = timedelta(seconds=60)
+# The analysis agent reads committed findings, never evidence; its ceiling is fixed (S4b).
+ANALYSIS_CEILING = Classification.DEMO_MID
 _REFUSAL_CODES = frozenset({ErrorCode.CONTENT_CONFLICT, ErrorCode.STALE_ATTEMPT})
 
 
@@ -99,11 +114,20 @@ def body_trace_context(inv: InvestigationRecord, task_id: str) -> TraceContext:
 
 
 def build_request(
-    inv: InvestigationRecord, task: TaskRecord, manifest: ScenarioManifest
+    inv: InvestigationRecord,
+    task: TaskRecord,
+    manifest: ScenarioManifest,
+    *,
+    tasks: Sequence[TaskRecord],
+    grant_secret: bytes | None,
 ) -> TaskRequest:
+    """The ``TaskRequest`` for ``task``, derived from stored state only. ``tasks`` (the
+    investigation's rows) and ``grant_secret`` are used for the analysis task only."""
     template = next((t for t in manifest.template.tasks if t.agent is task.agent_id), None)
     if template is None:
         raise DispatchImpossible(f"{manifest.scenario_id} has no template task for {task.agent_id}")
+    if task.agent_id is AgentId.ANALYSIS:
+        return _analysis_request(inv, task, manifest, tasks, grant_secret)
     evidence = {e.id: e for e in manifest.evidence}
     # The ceiling is the highest classification among the task's own evidence, so the agent can
     # use all of it (FR-021: ceiling ≥ evidence used); DEMO-LOW when there is none.
@@ -122,6 +146,44 @@ def build_request(
         deadline=task.deadline,
         contract_version=CONTRACT_VERSION,
         trace_context=body_trace_context(inv, task.id),
+    )
+
+
+def _analysis_request(
+    inv: InvestigationRecord,
+    task: TaskRecord,
+    manifest: ScenarioManifest,
+    tasks: Sequence[TaskRecord],
+    grant_secret: bytes | None,
+) -> TaskRequest:
+    if grant_secret is None:
+        raise DispatchImpossible("the analysis task needs NEXUS_TASK_GRANT_SECRET")
+    order = {t.agent: i for i, t in enumerate(manifest.template.tasks)}
+    specialists = sorted(
+        (t for t in tasks if t.agent_id in SPECIALISTS), key=lambda t: order.get(t.agent_id, 99)
+    )
+    return TaskRequest(
+        task_id=task.id,
+        investigation_id=inv.id,
+        task_type=task.task_type,
+        objective=inv.objective,
+        input_refs=[],
+        scenario_id=inv.scenario_id,
+        classification_ceiling=ANALYSIS_CEILING,
+        attempt=task.attempt,
+        token_budget=task.token_reservation,
+        deadline=task.deadline,
+        contract_version=CONTRACT_VERSION,
+        trace_context=body_trace_context(inv, task.id),
+        missing_sources=[
+            t.agent_id for t in specialists if t.status is not OrchestratorTaskState.COMPLETED
+        ],
+        task_grant=mint(
+            grant_secret,
+            task_id=task.id,
+            investigation_id=inv.id,
+            exp=task.deadline + GRANT_GRACE,
+        ),
     )
 
 
@@ -164,7 +226,12 @@ class Dispatcher:
             "agent_id": task.agent_id.value,
         }
         try:
-            request = build_request(inv, task, manifest)
+            tasks = (
+                await self.repo.task_records(inv.id) if task.agent_id is AgentId.ANALYSIS else []
+            )
+            request = build_request(
+                inv, task, manifest, tasks=tasks, grant_secret=self._grant_secret()
+            )
         except DispatchImpossible:
             log.exception("cannot build TaskRequest; task stays PENDING", extra=log_extra)
             return None
@@ -219,6 +286,10 @@ class Dispatcher:
                     self.backing_off -= 1
         await self._unreachable(task, attempts, outcome)
         return outcome
+
+    def _grant_secret(self) -> bytes | None:
+        secret = self.settings.task_grant_secret
+        return secret.get_secret_value().encode() if secret is not None else None
 
     async def _submit_once(
         self, request: TaskRequest, task: TaskRecord, parent: otel_context.Context, n: int

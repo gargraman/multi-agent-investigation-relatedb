@@ -16,10 +16,10 @@ from nexus_shared.security import ORCHESTRATOR, TokenRegistry, token_env_var
 
 DURABILITY_ENV = "RELATE_DURABILITY_MODE"
 
-# Callers whose bearer tokens this service requires at startup (S2 FR-045; geoint-agent from S3).
-ACCEPTED_CALLERS: tuple[str, ...] = (ORCHESTRATOR, "sigint-agent", "geoint-agent")
+# Callers whose bearer tokens this service requires at startup (S2 FR-045; geoint-agent from S3;
+# analysis-agent from S4b: clearance-filtered context, search and assessments, spec §9.5).
+ACCEPTED_CALLERS: tuple[str, ...] = (ORCHESTRATOR, "sigint-agent", "geoint-agent", "analysis-agent")
 # Callers whose tokens are accepted when configured, but not required.
-# TODO(S4): analysis-agent (search/assessments/context with clearance filtering, spec §9.5).
 OPTIONAL_CALLERS: tuple[str, ...] = ()
 
 

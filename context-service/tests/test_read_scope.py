@@ -1,7 +1,7 @@
 """Clearance-filtered ``GET /context``, read audit and retrieval receipts (S4a FR-201..206).
 
 Real embedded Relate store per test; the analysis-agent token is injected into the registry
-(it is not in settings OPTIONAL_CALLERS until S4b)."""
+directly (settings require it from S4b, but these tests build the registry themselves)."""
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass

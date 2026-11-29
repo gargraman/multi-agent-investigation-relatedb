@@ -97,16 +97,22 @@ def test_analysis_networks_are_context_and_egress(services: dict) -> None:
     assert "OPENAI_MODEL_EXTRACT" not in env
 
 
-def test_orchestrator_enables_both_specialists(services: dict) -> None:
+def test_orchestrator_enables_specialists_and_analysis(services: dict) -> None:
+    """Both specialists and, from S4b, the analysis agent; the grant secret signs its task grant
+    and must be the same value the Context Service verifies with (FR-350, FR-352)."""
     orch = services["orchestrator"]
     env = orch["environment"]
-    assert env["NEXUS_ENABLED_AGENTS"] == "sigint-agent,geoint-agent"
+    assert env["NEXUS_ENABLED_AGENTS"] == "sigint-agent,geoint-agent,analysis-agent"
     assert json.loads(env["NEXUS_AGENT_URLS"]) == {
         "sigint-agent": "http://sigint-agent:8000",
         "geoint-agent": "http://geoint-agent:8000",
+        "analysis-agent": "http://analysis-agent:8000",
     }
-    assert orch["depends_on"]["geoint-agent"] == {"condition": "service_healthy"}
-    assert orch["depends_on"]["sigint-agent"] == {"condition": "service_healthy"}
+    for agent in ("sigint-agent", "geoint-agent", "analysis-agent"):
+        assert orch["depends_on"][agent] == {"condition": "service_healthy"}
+    ctx = services["context-service"]["environment"]
+    assert env["NEXUS_TASK_GRANT_SECRET"] == ctx["NEXUS_TASK_GRANT_SECRET"]
+    assert ctx["NEXUS_TOKEN_ANALYSIS_AGENT"] == "${NEXUS_TOKEN_ANALYSIS_AGENT:?run make secrets}"
 
 
 def test_chaos_override_only_sets_environment() -> None:
