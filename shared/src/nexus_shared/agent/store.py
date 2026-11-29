@@ -7,6 +7,8 @@
   flag: a monotonic 0 -> 1 marker set only on a non-terminal row, which does not bump ``version``
   so the runner's in-flight compare-and-set is unaffected by a cancel request.
 - Boot sweep (FR-024): SUBMITTED/WORKING become FAILED(``agent_restarted``).
+- Columns added after the first release (:data:`ADDED_COLUMNS`) are added on open to a file an
+  older version created, so a long-lived state volume keeps working.
 - One store (one SQLite file) per agent: rows carry no agent column; every row and
   ``TaskResult`` reports the store's ``agent_id``.
 """
@@ -78,6 +80,12 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
 );
 CREATE INDEX IF NOT EXISTS ix_agent_tasks_status ON agent_tasks(status);
 """
+
+ADDED_COLUMNS: tuple[tuple[str, str], ...] = (("assessment_id", "TEXT"),)
+"""Columns added to ``agent_tasks`` after its first release, as ``(name, type)``. ``SCHEMA`` above
+already has them for a new file; :meth:`TaskStore.open` adds any that are missing to a file
+created by an older version (the state volumes outlive upgrades). A new nullable column needs
+one line here plus its line in ``SCHEMA``."""
 
 NON_TERMINAL = ("SUBMITTED", "WORKING")
 
@@ -182,6 +190,16 @@ class TaskRow:
         )
 
 
+async def _add_missing_columns(conn: aiosqlite.Connection) -> None:
+    """Idempotent migration: ``ALTER TABLE ... ADD COLUMN`` for each :data:`ADDED_COLUMNS`
+    entry the existing table lacks."""
+    async with conn.execute("PRAGMA table_info(agent_tasks)") as cur:
+        present = {row[1] for row in await cur.fetchall()}
+    for name, sql_type in ADDED_COLUMNS:
+        if name not in present:
+            await conn.execute(f"ALTER TABLE agent_tasks ADD COLUMN {name} {sql_type}")
+
+
 class TaskStore:
     def __init__(self, path: Path, agent_id: AgentId) -> None:
         self.path = path
@@ -203,6 +221,7 @@ class TaskStore:
         for pragma in PRAGMAS:
             await conn.execute(pragma)
         await conn.executescript(SCHEMA)
+        await _add_missing_columns(conn)
         self._conn = conn
         async with self._tx() as c:
             cur = await c.execute(
