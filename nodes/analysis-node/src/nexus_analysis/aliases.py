@@ -41,8 +41,10 @@ def _digest(f: ContextFinding) -> str:
 
 
 def alias_findings(findings: Sequence[ContextFinding]) -> tuple[dict[str, str], dict[str, str]]:
-    """``(alias → id, id → alias)``. Two findings with identical content tie on the digest; the
-    id breaks the tie, which cannot change the alias → content mapping."""
-    ordered = sorted(findings, key=lambda f: (_digest(f), f.id))
+    """``(alias → id, id → alias)``. Two findings with identical hashed content tie on the
+    digest. ``status`` (not hashed, but in the prompt input) breaks the tie next, so fresh ids
+    cannot reorder the prompt (NFR-302); the id breaks only a tie between findings that are
+    identical in the prompt too."""
+    ordered = sorted(findings, key=lambda f: (_digest(f), f.status.value, f.id))
     alias_to_id = {f"F{i}": f.id for i, f in enumerate(ordered, start=1)}
     return alias_to_id, {fid: alias for alias, fid in alias_to_id.items()}
