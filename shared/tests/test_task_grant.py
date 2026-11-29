@@ -93,10 +93,17 @@ def test_expired() -> None:
         "abc.de/f",
         "abc=.def",
         " abc.def",
+        "abc.def\n",
+        "abc.def ",
     ],
 )
 def test_malformed(token: str) -> None:
     assert _reason(token) == "malformed"
+
+
+@pytest.mark.parametrize("suffix", ["\n", "\r\n", " "])
+def test_valid_token_with_trailing_whitespace_is_malformed(suffix: str) -> None:
+    assert _reason(_token() + suffix) == "malformed"
 
 
 def test_signed_garbage_payload_is_malformed() -> None:

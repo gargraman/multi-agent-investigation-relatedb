@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter, ValidationError
 
 from nexus_context_service.auth import authorize
@@ -29,7 +30,7 @@ from nexus_context_service.policy import Policy
 from nexus_context_service.queries.context import TRUSTED_STATUSES
 from nexus_context_service.repository import AuditContext, GraphRepository
 from nexus_contracts.api.errors import ErrorCode
-from nexus_contracts.common import TaskId
+from nexus_contracts.common import InvestigationId, TaskId
 from nexus_shared.security import TASK_GRANT_HEADER, TASK_ID_HEADER
 from nexus_shared.task_grant import GrantInvalid, verify
 
@@ -38,6 +39,8 @@ ANALYSIS_AGENT = "analysis-agent"
 log = logging.getLogger(__name__)
 
 _TASK_ID = TypeAdapter(TaskId)
+_INVESTIGATION_ID = TypeAdapter(InvestigationId)
+_NOT_AN_OBJECT = "Input should be a valid dictionary or object to extract fields from"
 
 
 @dataclass(frozen=True)
@@ -103,18 +106,40 @@ async def check_task_grant(
 
 
 async def _target_investigation(request: Request) -> str:
-    """The investigation a read is for: the ``{id}`` path parameter, else the JSON body's
-    ``investigation_id`` (``POST /v1/search``). FastAPI has already read and cached the body."""
-    target = request.path_params.get("id")
-    if target is None:
+    """The investigation a read is for, validated before it can become an audit target: the
+    ``{id}`` path parameter, else the JSON body's ``investigation_id`` (``POST /v1/search``;
+    FastAPI has already read and cached the body).
+
+    Invalid, missing or non-string: the same 422 the route's own validation returns
+    (``RequestValidationError``), raised before any audit row is written."""
+    if "id" in request.path_params:
+        loc: tuple[str, ...] = ("path", "id")
+        raw: Any = request.path_params["id"]
+    else:
+        loc = ("body", "investigation_id")
         try:
             body = await request.json()
         except ValueError:
             body = None
-        target = body.get("investigation_id") if isinstance(body, dict) else None
-    if not isinstance(target, str):
-        raise ProblemError(422, "request names no investigation", code=ErrorCode.SCHEMA_INVALID)
-    return target
+        if not isinstance(body, dict):
+            raise RequestValidationError(
+                [
+                    {
+                        "type": "model_attributes_type",
+                        "loc": ("body",),
+                        "msg": _NOT_AN_OBJECT,
+                    }
+                ]
+            )
+        if "investigation_id" not in body:
+            raise RequestValidationError([{"type": "missing", "loc": loc, "msg": "Field required"}])
+        raw = body["investigation_id"]
+    try:
+        return _INVESTIGATION_ID.validate_python(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{"type": e["type"], "loc": loc, "msg": e["msg"]} for e in exc.errors()]
+        ) from None
 
 
 def read_scope(operation: str) -> Callable[[Request], Awaitable[ReadScope]]:

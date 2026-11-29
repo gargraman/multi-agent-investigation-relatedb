@@ -157,6 +157,70 @@ async def test_search_requires_grant(
     assert {seeded.f1, seeded.f2} <= {f["id"] for f in r.json()["findings"]}
 
 
+async def _audits(app: FastAPI) -> int:
+    [row] = await read(app, "OPTIONAL MATCH (a:AuditEvent) RETURN count(a) AS c")
+    return row["c"]
+
+
+def _assert_schema_invalid(r: httpx.Response, loc: list[str] | None = None) -> None:
+    """The 422 FastAPI's own body/path validation returns (``install_error_handlers``)."""
+    assert r.status_code == 422, r.text
+    problem = ProblemDetails.model_validate(r.json())
+    assert problem.code == "schema_invalid"
+    assert problem.detail == "request body failed schema validation"
+    if loc is not None:
+        assert [e.loc for e in problem.errors or []] == [loc]
+
+
+@pytest.mark.parametrize(
+    ("content", "loc"),
+    [
+        ('{"investigation_id": "inv_bad id!"}', ["body", "investigation_id"]),
+        ('{"investigation_id": "tsk_not_an_inv"}', ["body", "investigation_id"]),
+        ('{"investigation_id": 42}', ["body", "investigation_id"]),
+        ('{"investigation_id": null}', ["body", "investigation_id"]),
+        ("{}", ["body", "investigation_id"]),
+        ("[]", None),
+        ("not json", None),
+    ],
+)
+async def test_search_invalid_investigation_id_422_without_audit(
+    client: httpx.AsyncClient, app: FastAPI, seeded: Seeded, content: str, loc: list[str] | None
+) -> None:
+    """The denial audit target is never an unvalidated value: a malformed body investigation is
+    the route's usual 422 and writes no audit row at all."""
+    before = await _audits(app)
+    headers = {**_read_headers(grant=task_grant(TASK, INV)), "Content-Type": "application/json"}
+    r = await client.post("/v1/search", content=content, headers=headers)
+    _assert_schema_invalid(r, loc)
+    assert "inv_bad id!" not in r.text
+    assert await _audits(app) == before
+
+
+async def test_search_malformed_body_matches_route_validation_response(
+    client: httpx.AsyncClient, seeded: Seeded
+) -> None:
+    """Same status, code and detail as a body that fails the route's own model validation."""
+    headers = _read_headers(grant=task_grant(TASK, INV))
+    route = await client.post(
+        "/v1/search", json={"investigation_id": INV, "limit": 0}, headers=headers
+    )
+    ours = await client.post("/v1/search", json={"investigation_id": 42}, headers=headers)
+    keep = ("status", "code", "detail", "title")
+    assert {k: ours.json().get(k) for k in keep} == {k: route.json().get(k) for k in keep}
+
+
+async def test_context_invalid_path_investigation_422_without_audit(
+    client: httpx.AsyncClient, app: FastAPI, seeded: Seeded
+) -> None:
+    before = await _audits(app)
+    r = await client.get(
+        "/v1/investigations/inv_bad!/context", headers=_read_headers(grant=task_grant(TASK, INV))
+    )
+    _assert_schema_invalid(r, ["path", "id"])
+    assert await _audits(app) == before
+
+
 async def test_graph_read_by_analysis_still_policy_denied(
     client: httpx.AsyncClient, seeded: Seeded
 ) -> None:
@@ -253,6 +317,11 @@ def test_startup_fails_without_secret(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setenv("NEXUS_TASK_GRANT_SECRET", "")
     with pytest.raises(ValidationError):
         ContextServiceSettings(**kw)
+    monkeypatch.setenv("NEXUS_TASK_GRANT_SECRET", "x" * 31)  # one short of the floor
+    with pytest.raises(ValidationError):
+        ContextServiceSettings(**kw)
+    monkeypatch.setenv("NEXUS_TASK_GRANT_SECRET", "x" * 32)
+    assert ContextServiceSettings(**kw).task_grant_secret.get_secret_value() == "x" * 32
     monkeypatch.setenv("NEXUS_TASK_GRANT_SECRET", TASK_GRANT_SECRET)
     settings = ContextServiceSettings(**kw)
     assert settings.task_grant_secret.get_secret_value() == TASK_GRANT_SECRET

@@ -28,7 +28,7 @@ from nexus_shared.llm.keys import canonical_json
 GrantFailure = Literal["malformed", "signature", "expired"]
 
 _PART = r"[A-Za-z0-9_-]+"
-_TOKEN_RE = re.compile(rf"^({_PART})\.({_PART})$")
+_TOKEN_RE = re.compile(rf"({_PART})\.({_PART})")  # used with fullmatch: no trailing "\n"
 
 
 class GrantInvalid(Exception):
@@ -77,7 +77,7 @@ def verify(secret: bytes, token: str, *, now: datetime) -> Grant:
     Order: shape (``malformed``) -> constant-time signature check (``signature``) -> payload
     parse (``malformed``, reachable only with the secret) -> expiry, ``now >= exp``
     (``expired``)."""
-    match = _TOKEN_RE.match(token)
+    match = _TOKEN_RE.fullmatch(token)
     if match is None:
         raise GrantInvalid("malformed")
     try:
