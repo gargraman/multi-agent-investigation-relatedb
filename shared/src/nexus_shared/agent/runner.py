@@ -114,9 +114,12 @@ class TaskRunner:
                 run.task.cancel()
 
     async def drain(self) -> None:
-        """Wait for running tasks (tests)."""
+        """Wait for running tasks (tests). Yields after each gather: awaiting a gather of tasks
+        that are already done does not yield, so their queued done callbacks (which remove them
+        from ``_tasks``) would never run and this loop would spin."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+            await asyncio.sleep(0)
 
     async def stop(self) -> None:
         """Shutdown: cancel in-flight runs. Their rows stay WORKING; the next boot sweeps them."""

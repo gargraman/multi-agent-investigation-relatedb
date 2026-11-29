@@ -104,3 +104,16 @@ async def test_canceled_write_failure_is_handled(
     assert not task.cancelled() and task.exception() is None
     assert body["status"] == "FAILED" and body["error"]["code"] == "internal_error", body
     assert any(r.message == "task crashed" for r in caplog.records)
+
+
+async def test_drain_lets_done_callbacks_run(tmp_path: Path) -> None:
+    """A finished run whose done callback (removal from ``_tasks``) is still queued: awaiting a
+    ``gather`` of done tasks never yields, so ``drain`` must yield itself or it spins forever
+    (seen in the S4b in-process E2E cancel test under load). A regression hangs this test."""
+    runner = _app(_spec(), tmp_path).state.runner
+    done = asyncio.get_running_loop().create_future()
+    runner._tasks.add(done)
+    done.add_done_callback(runner._tasks.discard)
+    done.set_result(None)  # the discard callback is scheduled, not yet run
+    await asyncio.wait_for(runner.drain(), timeout=5)
+    assert not runner._tasks

@@ -60,6 +60,7 @@ testpaths = [
     "nodes/analysis-node/tests",
     "context-service/tests",
     "tests/infra",
+    "tests/e2e",
 ]
 # importlib mode: several members have identically named test modules (test_import.py).
 addopts = ["--import-mode=importlib", "-ra", "--strict-markers"]
