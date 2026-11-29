@@ -1,0 +1,42 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-011",
+  "observations": [
+    {
+      "observation_id": "ev-geo-011-o01",
+      "observed_from": "2026-11-01T18:10:00Z",
+      "observed_until": "2026-11-01T18:40:00Z",
+      "subject": "subject-charlie",
+      "x": 542.7,
+      "y": 385.3
+    },
+    {
+      "observation_id": "ev-geo-011-o02",
+      "observed_from": "2026-11-02T23:40:00Z",
+      "observed_until": "2026-11-03T01:40:00Z",
+      "subject": "subject-delta",
+      "x": 30.5,
+      "y": 325.1
+    },
+    {
+      "observation_id": "ev-geo-011-o03",
+      "observed_from": "2026-11-04T02:20:00Z",
+      "observed_until": "2026-11-04T04:20:00Z",
+      "subject": "unidentified-cyclist-LY",
+      "x": 177.4,
+      "y": 387.6
+    },
+    {
+      "observation_id": "ev-geo-011-o04",
+      "observed_from": "2026-11-04T13:20:00Z",
+      "observed_until": "2026-11-04T15:20:00Z",
+      "subject": "unidentified-vehicle-VG",
+      "x": 289.7,
+      "y": 162.6
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "mast-north-11",
+  "summary": "Synthetic sightings batch (4 observations).",
+  "synthetic": true
+}

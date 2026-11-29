@@ -14,7 +14,13 @@ from nexus_contracts.scenario.oracle import AnalysisExpectations, ExpectedEdge
 from nexus_contracts.scenario.oracle_check import check_agent_subset, check_analysis
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = ("baseline-corroboration", "contradiction", "prompt-injection")
+SCENARIOS = (
+    "baseline-corroboration",
+    "contradiction",
+    "prompt-injection",
+    "over-classified",
+    "retraction",
+)
 TRACE = {"traceparent": "00-" + "1" * 32 + "-" + "2" * 16 + "-01"}
 
 
@@ -56,9 +62,10 @@ def test_no_findings_code() -> None:
 
 
 def test_oracle_analysis_block_optional() -> None:
-    for name in SCENARIOS:
+    assert Oracle.model_validate({}).analysis is None  # packs without the block stay valid
+    for name in SCENARIOS:  # FR-332: every committed pack now carries one
         manifest = load_manifest(REPO_ROOT / "data/scenarios" / name)
-        assert manifest.oracle.analysis is None
+        assert isinstance(manifest.oracle.analysis, AnalysisExpectations)
 
 
 # --- check_analysis -------------------------------------------------------------------------

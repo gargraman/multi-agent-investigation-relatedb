@@ -33,7 +33,14 @@ def entity(doc: dict[str, Any], entity_id: str) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    "scenario", ["baseline-corroboration", "contradiction", "prompt-injection"]
+    "scenario",
+    [
+        "baseline-corroboration",
+        "contradiction",
+        "prompt-injection",
+        "over-classified",
+        "retraction",
+    ],
 )
 def test_committed_manifest_loads(scenario: str) -> None:
     m = load_manifest(SCENARIOS / scenario)

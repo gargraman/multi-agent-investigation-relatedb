@@ -1,0 +1,34 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-007",
+  "observations": [
+    {
+      "observation_id": "ev-geo-007-o01",
+      "observed_from": "2026-11-02T12:10:00Z",
+      "observed_until": "2026-11-02T12:40:00Z",
+      "subject": "subject-alpha",
+      "x": 565.0,
+      "y": 366.9
+    },
+    {
+      "observation_id": "ev-geo-007-o02",
+      "observed_from": "2026-11-06T05:00:00Z",
+      "observed_until": "2026-11-06T05:30:00Z",
+      "subject": "subject-echo",
+      "x": 245.4,
+      "y": 152.2
+    },
+    {
+      "observation_id": "ev-geo-007-o03",
+      "observed_from": "2026-11-06T19:20:00Z",
+      "observed_until": "2026-11-06T19:50:00Z",
+      "subject": "unidentified-cyclist-SD",
+      "x": 270.2,
+      "y": 182.5
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "drone-relay-4",
+  "summary": "Synthetic sightings batch (3 observations).",
+  "synthetic": true
+}

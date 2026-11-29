@@ -18,6 +18,8 @@ Hand-authored signal files (evidence ids not listed under ``noise``) are read, n
 Noise is constrained so it cannot change what the oracle expects:
   - every SIGINT noise contact has at least one UNRESOLVED handle (not in the manifest), so noise
     never links two manifest people and cannot create or break an I4 path;
+  - an optional ``noise.sigint.exclude_handles`` list of HANDLE ids keeps those handles out of
+    noise entirely (``over-classified``: kestrel-alt must appear only in its DEMO-HIGH item);
   - a GEOINT noise sighting is rejected if its window overlaps another sighting of the same
     subject (no new contradictions), or overlaps a sighting of any other subject within
     1.5 x pitch (no new co-locations / corroborations / hidden paths).
@@ -148,7 +150,14 @@ class ScenarioGenerator:
             )
             for _ in range(int(cfg["unresolved_handles"]))
         ]
-        resolved = [self._mention(h) for h in self._entities(EntityType.HANDLE)]
+        excluded = set(cfg.get("exclude_handles", []))
+        handles = self._entities(EntityType.HANDLE)
+        if not excluded <= set(handles):
+            raise SystemExit(
+                f"{self.manifest.scenario_id}: exclude_handles must name manifest HANDLE "
+                f"entities, got {sorted(excluded - set(handles))}"
+            )
+        resolved = [self._mention(h) for h in handles if h not in excluded]
         lo, hi = cfg["records_per_file"]
         out: dict[str, dict[str, Any]] = {}
         for eid in self.noise_ids[AgentId.SIGINT]:

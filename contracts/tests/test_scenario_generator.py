@@ -84,3 +84,20 @@ def test_write_restores_noise_and_never_touches_signal(data_copy: Path) -> None:
     assert signal.read_text() == edited  # hand-authored signal preserved
     assert noise.read_bytes() == original_noise  # noise regenerated
     assert run("--check", "--data-root", str(data_copy)).returncode == 0  # sha refreshed
+
+
+def test_exclude_handles_must_name_manifest_handles(data_copy: Path) -> None:
+    cfg_path = data_copy / "scenarios" / "contradiction" / "generator.yaml"
+    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg["noise"]["sigint"]["exclude_handles"] = ["ENT-ALPHA"]  # a PERSON, not a HANDLE
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    result = run("--check", "--data-root", str(data_copy), "--scenario", "contradiction")
+    assert result.returncode != 0
+    assert "exclude_handles" in result.stderr
+
+
+def test_exclude_handles_keeps_the_handle_out_of_noise() -> None:
+    cfg = yaml.safe_load((DATA / "scenarios" / "over-classified" / "generator.yaml").read_text())
+    assert cfg["noise"]["sigint"]["exclude_handles"] == ["HDL-ALPHA-2"]
+    for f in noise_files(DATA, "over-classified"):
+        assert "kestrel-alt" not in f.read_text()

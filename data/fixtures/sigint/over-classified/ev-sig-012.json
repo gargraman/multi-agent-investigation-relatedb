@@ -1,0 +1,34 @@
+{
+  "classification": "DEMO-LOW",
+  "collector": "relay-tap-south",
+  "evidence_id": "ev-sig-012",
+  "records": [
+    {
+      "channel": "VOICE",
+      "duration_s": 479,
+      "from_handle": "heron-5@mesh.example.invalid",
+      "record_id": "ev-sig-012-r01",
+      "start": "2026-11-03T20:56:00Z",
+      "to_handle": "leader-25@mesh.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "car-50@relay.example.invalid",
+      "record_id": "ev-sig-012-r02",
+      "start": "2026-11-04T01:40:00Z",
+      "to_handle": "kestrel-7@relay.example.invalid"
+    },
+    {
+      "channel": "DATA",
+      "duration_s": 190,
+      "from_handle": "osprey-9@relay.example.invalid",
+      "record_id": "ev-sig-012-r03",
+      "start": "2026-11-07T21:10:00Z",
+      "to_handle": "leader-25@mesh.example.invalid"
+    }
+  ],
+  "schema": "nexus.fixture.sigint.comms/1",
+  "summary": "Synthetic comms metadata batch (3 records).",
+  "synthetic": true
+}

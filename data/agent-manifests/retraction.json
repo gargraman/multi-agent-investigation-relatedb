@@ -1,0 +1,626 @@
+{
+  "entities": [
+    {
+      "aliases": [
+        "subject-alpha"
+      ],
+      "display_name": "Subject ALPHA",
+      "id": "ENT-ALPHA",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "subject-bravo"
+      ],
+      "display_name": "Subject BRAVO",
+      "id": "ENT-BRAVO",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "subject-charlie"
+      ],
+      "display_name": "Subject CHARLIE",
+      "id": "ENT-CHARLIE",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "subject-delta"
+      ],
+      "display_name": "Subject DELTA",
+      "id": "ENT-DELTA",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "subject-echo"
+      ],
+      "display_name": "Subject ECHO",
+      "id": "ENT-ECHO",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "subject-foxtrot"
+      ],
+      "display_name": "Subject FOXTROT",
+      "id": "ENT-FOXTROT",
+      "type": "PERSON"
+    },
+    {
+      "aliases": [
+        "kestrel-7@relay.example.invalid"
+      ],
+      "display_name": "kestrel-7",
+      "id": "HDL-ALPHA-1",
+      "type": "HANDLE",
+      "used_by": "ENT-ALPHA"
+    },
+    {
+      "aliases": [
+        "kestrel-alt@mesh.example.invalid"
+      ],
+      "display_name": "kestrel-alt",
+      "id": "HDL-ALPHA-2",
+      "type": "HANDLE",
+      "used_by": "ENT-ALPHA"
+    },
+    {
+      "aliases": [
+        "osprey-9@relay.example.invalid"
+      ],
+      "display_name": "osprey-9",
+      "id": "HDL-BRAVO-1",
+      "type": "HANDLE",
+      "used_by": "ENT-BRAVO"
+    },
+    {
+      "aliases": [
+        "marten-3@relay.example.invalid"
+      ],
+      "display_name": "marten-3",
+      "id": "HDL-CHARLIE-1",
+      "type": "HANDLE",
+      "used_by": "ENT-CHARLIE"
+    },
+    {
+      "aliases": [
+        "heron-5@mesh.example.invalid"
+      ],
+      "display_name": "heron-5",
+      "id": "HDL-DELTA-1",
+      "type": "HANDLE",
+      "used_by": "ENT-DELTA"
+    },
+    {
+      "aliases": [
+        "lynx-2@mesh.example.invalid"
+      ],
+      "display_name": "lynx-2",
+      "id": "HDL-ECHO-1",
+      "type": "HANDLE",
+      "used_by": "ENT-ECHO"
+    },
+    {
+      "aliases": [
+        "wren-8@relay.example.invalid"
+      ],
+      "display_name": "wren-8",
+      "id": "HDL-FOXTROT-1",
+      "type": "HANDLE",
+      "used_by": "ENT-FOXTROT"
+    },
+    {
+      "aliases": [
+        "stoat-0@relay.example.invalid"
+      ],
+      "display_name": "stoat-0",
+      "id": "HDL-UNATTRIB-1",
+      "type": "HANDLE"
+    },
+    {
+      "aliases": [
+        "vehicle-grey-van"
+      ],
+      "display_name": "Grey panel van (fictional)",
+      "id": "AST-VAN-1",
+      "type": "ASSET"
+    },
+    {
+      "aliases": [
+        "obsidian-loom"
+      ],
+      "display_name": "Obsidian Loom Collective (fictional)",
+      "id": "ORG-OBSIDIAN-LOOM",
+      "type": "ORG"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C0-R0",
+      "id": "LOC-GRID-00",
+      "position": {
+        "x": 50,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C1-R0",
+      "id": "LOC-GRID-01",
+      "position": {
+        "x": 150,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C2-R0",
+      "id": "LOC-GRID-02",
+      "position": {
+        "x": 250,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C3-R0",
+      "id": "LOC-GRID-03",
+      "position": {
+        "x": 350,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C4-R0",
+      "id": "LOC-GRID-04",
+      "position": {
+        "x": 450,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C5-R0",
+      "id": "LOC-GRID-05",
+      "position": {
+        "x": 550,
+        "y": 50
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C0-R1",
+      "id": "LOC-GRID-06",
+      "position": {
+        "x": 50,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C1-R1",
+      "id": "LOC-GRID-07",
+      "position": {
+        "x": 150,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C2-R1",
+      "id": "LOC-GRID-08",
+      "position": {
+        "x": 250,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C3-R1",
+      "id": "LOC-GRID-09",
+      "position": {
+        "x": 350,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C4-R1",
+      "id": "LOC-GRID-10",
+      "position": {
+        "x": 450,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C5-R1",
+      "id": "LOC-GRID-11",
+      "position": {
+        "x": 550,
+        "y": 150
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C0-R2",
+      "id": "LOC-GRID-12",
+      "position": {
+        "x": 50,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C1-R2",
+      "id": "LOC-GRID-13",
+      "position": {
+        "x": 150,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C2-R2",
+      "id": "LOC-GRID-14",
+      "position": {
+        "x": 250,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C3-R2",
+      "id": "LOC-GRID-15",
+      "position": {
+        "x": 350,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C4-R2",
+      "id": "LOC-GRID-16",
+      "position": {
+        "x": 450,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C5-R2",
+      "id": "LOC-GRID-17",
+      "position": {
+        "x": 550,
+        "y": 250
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C0-R3",
+      "id": "LOC-GRID-18",
+      "position": {
+        "x": 50,
+        "y": 350
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C1-R3",
+      "id": "LOC-GRID-19",
+      "position": {
+        "x": 150,
+        "y": 350
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C2-R3",
+      "id": "LOC-GRID-20",
+      "position": {
+        "x": 250,
+        "y": 350
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C3-R3",
+      "id": "LOC-GRID-21",
+      "position": {
+        "x": 350,
+        "y": 350
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C4-R3",
+      "id": "LOC-GRID-22",
+      "position": {
+        "x": 450,
+        "y": 350
+      },
+      "type": "LOCATION"
+    },
+    {
+      "aliases": [],
+      "display_name": "Vellmark cell C5-R3",
+      "id": "LOC-GRID-23",
+      "position": {
+        "x": 550,
+        "y": 350
+      },
+      "type": "LOCATION"
+    }
+  ],
+  "evidence": [
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-001.json",
+      "id": "ev-sig-001",
+      "owner_node": "sigint-agent",
+      "sha256": "bf4dd8b8e245be1170244a8098a35dd4a2136d1363e22cccdcda68872a3674d3"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-002.json",
+      "id": "ev-sig-002",
+      "owner_node": "sigint-agent",
+      "sha256": "ac38d5510b6bf79b59f8ca4e381c52ea43041f8b37d573f9bf5064f82652932a"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-003.json",
+      "id": "ev-sig-003",
+      "owner_node": "sigint-agent",
+      "sha256": "fb59dced9a1b4dc43dadfe9415d279f73046bf631eef3c0b3a949e3879fd9d1d"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-004.json",
+      "id": "ev-sig-004",
+      "owner_node": "sigint-agent",
+      "sha256": "8eeb613fc72a8be5a145f8b606b8d6338daa15cd0a384b4107c72e909a1ab977"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-005.json",
+      "id": "ev-sig-005",
+      "owner_node": "sigint-agent",
+      "sha256": "7638fc3daef7edf1344904ac52f2d1182473d9edd8c5a312c957a9055bf6e61e"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-006.json",
+      "id": "ev-sig-006",
+      "owner_node": "sigint-agent",
+      "sha256": "b8b47af4deac0a994c7fd7213cf8207186ef59f010a51d4c6b31269471d9dbad"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-007.json",
+      "id": "ev-sig-007",
+      "owner_node": "sigint-agent",
+      "sha256": "4143f413b4dfbf1e04c0fa05e5caeccd75cbdc54fb0e422443dc56089ec4ebc2"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-008.json",
+      "id": "ev-sig-008",
+      "owner_node": "sigint-agent",
+      "sha256": "1af659a85f11428ec7a193cc94d7c56e5bee4f7c971c797f7ca30c2dfe468745"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-009.json",
+      "id": "ev-sig-009",
+      "owner_node": "sigint-agent",
+      "sha256": "8d8748b40a4350096bbba23e06cb3e875f60d9c41754706491c14a242d96acf4"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-010.json",
+      "id": "ev-sig-010",
+      "owner_node": "sigint-agent",
+      "sha256": "b6a751868d46fc3d5867e523caa77e6561960d5ff143c1b68fe98ad52e85f25c"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-011.json",
+      "id": "ev-sig-011",
+      "owner_node": "sigint-agent",
+      "sha256": "e24f1f7448ded2b8f2a9d038360f142cdc4f5bfee3c029ce9ff765b09bf247fc"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-012.json",
+      "id": "ev-sig-012",
+      "owner_node": "sigint-agent",
+      "sha256": "0b1720aaa9a1e1b41ccb47154ad9271147114592c74e3d97c6c0e2fcffa2fc3b"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-RLY.json",
+      "id": "ev-sig-RLY",
+      "owner_node": "sigint-agent",
+      "sha256": "b41a44ddb3e32b0aea1d9704c33781ff70111c68a9f37be56bd0dc4c85b07233"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "sigint/retraction/ev-sig-IND.json",
+      "id": "ev-sig-IND",
+      "owner_node": "sigint-agent",
+      "sha256": "a74ea05143bc2b57efa08c83ba8372dd776f5a2c49fc8a623215d8c45780217a"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-001.json",
+      "id": "ev-geo-001",
+      "owner_node": "geoint-agent",
+      "sha256": "5a37950dde59d98b7204fcdaa7f63c08891477cc1f8f85ce914562eaa84b3e7f"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-002.json",
+      "id": "ev-geo-002",
+      "owner_node": "geoint-agent",
+      "sha256": "da36984880b4e7367b0bdbc24550868780ea3c6bd4de56747569afc7776e7bcc"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-003.json",
+      "id": "ev-geo-003",
+      "owner_node": "geoint-agent",
+      "sha256": "4ca8ad0a7298d7015a2a7924df94a391e18cae119344d7b29561ede89f4c4de2"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-004.json",
+      "id": "ev-geo-004",
+      "owner_node": "geoint-agent",
+      "sha256": "0da1a3cfbdad014fac768ea0c15b3bca76fb84fef1783d6a82b67b464ca30ad5"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-005.json",
+      "id": "ev-geo-005",
+      "owner_node": "geoint-agent",
+      "sha256": "6b6ccf47c5566fa4e3ed0576a0a96403baf9cbad09a68c03be7dae832523bd2b"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-006.json",
+      "id": "ev-geo-006",
+      "owner_node": "geoint-agent",
+      "sha256": "0aef30b8a5bee1c4708a189aa267220b04f3615a3e6ed8766c138309d596fa33"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-007.json",
+      "id": "ev-geo-007",
+      "owner_node": "geoint-agent",
+      "sha256": "ef92f481a46a6f9b30d3a66e78c12eb37760087ef13d11ce0400e9854f8f2f86"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-008.json",
+      "id": "ev-geo-008",
+      "owner_node": "geoint-agent",
+      "sha256": "518aef1301ee045479bac5e20d65093b166826fcb32a78f32da88c62f3d28441"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-009.json",
+      "id": "ev-geo-009",
+      "owner_node": "geoint-agent",
+      "sha256": "b472c88472f1ed0fb984c039e4e94c4939eea8e1729b9c6df6450aa1caf79955"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-010.json",
+      "id": "ev-geo-010",
+      "owner_node": "geoint-agent",
+      "sha256": "98a6c3d6d72a72824c1e51ab63ebfdef762acbd003c334531a6f6003c0501b8d"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-011.json",
+      "id": "ev-geo-011",
+      "owner_node": "geoint-agent",
+      "sha256": "2312853bac3b55f8ab82119f2c076fd48c4921dcdf79fea51aacc6b7fe8af2a8"
+    },
+    {
+      "classification": "DEMO-LOW",
+      "file": "geoint/retraction/ev-geo-012.json",
+      "id": "ev-geo-012",
+      "owner_node": "geoint-agent",
+      "sha256": "411fb8776385c23b47c7dfdcca42b5ee0232e317d1b6709f6d7e5bdc3b6ca468"
+    }
+  ],
+  "grid": {
+    "cols": 6,
+    "origin": {
+      "x": 0,
+      "y": 0
+    },
+    "pitch": 100,
+    "rows": 4
+  },
+  "objective": "Identify recurring contact and co-location patterns among the fictional subjects in the supplied synthetic metadata, and assess whether any subjects are connected.",
+  "scenario_id": "retraction",
+  "synthetic": true,
+  "template": {
+    "tasks": [
+      {
+        "agent": "sigint-agent",
+        "input_refs": [
+          "ev-sig-001",
+          "ev-sig-002",
+          "ev-sig-003",
+          "ev-sig-004",
+          "ev-sig-005",
+          "ev-sig-006",
+          "ev-sig-007",
+          "ev-sig-008",
+          "ev-sig-009",
+          "ev-sig-010",
+          "ev-sig-011",
+          "ev-sig-012",
+          "ev-sig-RLY",
+          "ev-sig-IND"
+        ],
+        "task_type": "analyze_synthetic_communications",
+        "token_share": 0.25
+      },
+      {
+        "agent": "geoint-agent",
+        "input_refs": [
+          "ev-geo-001",
+          "ev-geo-002",
+          "ev-geo-003",
+          "ev-geo-004",
+          "ev-geo-005",
+          "ev-geo-006",
+          "ev-geo-007",
+          "ev-geo-008",
+          "ev-geo-009",
+          "ev-geo-010",
+          "ev-geo-011",
+          "ev-geo-012"
+        ],
+        "task_type": "analyze_synthetic_geospatial",
+        "token_share": 0.25
+      },
+      {
+        "agent": "analysis-agent",
+        "input_refs": [],
+        "task_type": "assess_findings",
+        "token_share": 0.5
+      }
+    ]
+  },
+  "version": "1.0.0"
+}

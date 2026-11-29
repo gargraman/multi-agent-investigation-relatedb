@@ -1,0 +1,50 @@
+{
+  "classification": "DEMO-LOW",
+  "collector": "mesh-tap-west",
+  "evidence_id": "ev-sig-007",
+  "records": [
+    {
+      "channel": "DATA",
+      "duration_s": 189,
+      "from_handle": "mind-64@relay.example.invalid",
+      "record_id": "ev-sig-007-r01",
+      "start": "2026-11-02T03:17:00Z",
+      "to_handle": "kestrel-7@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 795,
+      "from_handle": "car-50@relay.example.invalid",
+      "record_id": "ev-sig-007-r02",
+      "start": "2026-11-04T19:28:00Z",
+      "to_handle": "hold-29@mesh.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "car-50@relay.example.invalid",
+      "record_id": "ev-sig-007-r03",
+      "start": "2026-11-05T10:03:00Z",
+      "to_handle": "understand-70@relay.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "general-54@relay.example.invalid",
+      "record_id": "ev-sig-007-r04",
+      "start": "2026-11-05T13:23:00Z",
+      "to_handle": "car-50@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 788,
+      "from_handle": "put-39@relay.example.invalid",
+      "record_id": "ev-sig-007-r05",
+      "start": "2026-11-07T13:55:00Z",
+      "to_handle": "mind-64@relay.example.invalid"
+    }
+  ],
+  "schema": "nexus.fixture.sigint.comms/1",
+  "summary": "Synthetic comms metadata batch (5 records).",
+  "synthetic": true
+}
