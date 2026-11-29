@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
   prompt_version     TEXT,
   summary            TEXT,
   finding_ids_json   TEXT    NOT NULL DEFAULT '[]',
+  assessment_id      TEXT,
   warnings_json      TEXT    NOT NULL DEFAULT '[]',
   error_category     TEXT,
   error_code         TEXT,
@@ -98,6 +99,7 @@ _UPDATABLE = frozenset(
         "prompt_version",
         "summary",
         "finding_ids_json",
+        "assessment_id",
         "warnings_json",
         "error_category",
         "error_code",
@@ -165,6 +167,7 @@ class TaskRow:
             finding_ids=json.loads(d["finding_ids_json"])
             if status is AgentTaskStatus.COMPLETED
             else [],
+            assessment_id=d["assessment_id"] if status is AgentTaskStatus.COMPLETED else None,
             warnings=json.loads(d["warnings_json"]),
             usage=TaskUsage(
                 input_tokens=d["input_tokens"],

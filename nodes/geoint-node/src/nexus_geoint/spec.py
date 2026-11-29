@@ -16,7 +16,7 @@ from nexus_contracts.api.errors import ErrorCode
 from nexus_contracts.common import AgentId, Classification
 from nexus_contracts.scenario.manifest import AgentManifest
 from nexus_geoint import __version__, pipeline
-from nexus_shared.agent.spec import AgentSpec, PipelineOutcome
+from nexus_shared.agent.spec import AgentSpec, ContextReader, PipelineOutcome
 from nexus_shared.llm import LLMProvider, TokenBudget
 
 
@@ -42,6 +42,7 @@ class GeointSpec:
         fixtures_root: Path,
         budget: TokenBudget,
         tracer: trace.Tracer | None = None,
+        context: ContextReader | None = None,
     ) -> PipelineOutcome:
         return await pipeline.run(
             request,
@@ -50,6 +51,7 @@ class GeointSpec:
             fixtures_root=fixtures_root,
             budget=budget,
             tracer=tracer,
+            context=context,
         )
 
 
