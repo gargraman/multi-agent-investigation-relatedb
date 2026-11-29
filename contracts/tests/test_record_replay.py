@@ -386,7 +386,13 @@ def _replay_root(tmp_path: Path, scenario: str) -> Path:
 def run_analysis(
     monkeypatch: pytest.MonkeyPatch, replay_root: Path, scenario: str, *args: str
 ) -> int:
-    for k in ("NEXUS_LLM_MODE", "OPENAI_MODEL_ANALYSIS", "OPENAI_MODEL_EXTRACT"):
+    for k in (
+        "NEXUS_LLM_MODE",
+        "OPENAI_MODEL_ANALYSIS",
+        "OPENAI_MODEL_EXTRACT",
+        "NEXUS_MIN_ANALYSIS_TOKENS",
+        "NEXUS_MAX_TOKENS_PER_INVESTIGATION",
+    ):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "x")  # presence only: no provider ever sees it
     return rr.main(
@@ -520,3 +526,189 @@ def test_analysis_replays_committed_specialists(
     assert seen["calls"] == 1
     # No edges: passes where the oracle expects none, fails the edge check elsewhere.
     assert code == (0 if scenario == "prompt-injection" else 1)
+
+
+# -- hardening around the paid call (Task 9 fix round) -------------------------------------------
+
+
+def _no_files(root: Path) -> bool:
+    return not (root / "analysis-agent").exists()
+
+
+def test_analysis_post_call_context_read_crash_is_gate_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The step-4 orchestrator ``/context`` read crashes after the paid call: exit 1 (a gate
+    failure with a clear message), nothing written, no traceback."""
+    from nexus_contracts.api.context import InvestigationContext
+
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+    original = InvestigationContext.model_validate
+
+    def flaky(cls: Any, obj: Any, **kwargs: Any) -> Any:
+        if seen["calls"]:  # only after the model call: the pipeline's own read must work
+            raise ValueError("simulated unreadable context")
+        return original(obj, **kwargs)
+
+    monkeypatch.setattr(InvestigationContext, "model_validate", classmethod(flaky))
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 1 and seen["calls"] == 1 and _no_files(root)
+    assert "after the model call" in err and "simulated unreadable context" in err
+
+
+def test_analysis_post_call_bad_201_body_is_gate_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nexus_contracts.api.assessments import AssessmentSubmissionResponse
+
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+
+    def broken(cls: Any, obj: Any, **kwargs: Any) -> Any:
+        raise ValueError("simulated bad 201 body")
+
+    monkeypatch.setattr(AssessmentSubmissionResponse, "model_validate", classmethod(broken))
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 1 and seen["calls"] == 1 and _no_files(root)
+    assert "after the model call" in err and "simulated bad 201 body" in err
+
+
+def _corroborate_and_contradict(input_data: dict[str, Any]) -> dict[str, Any]:
+    """The expected CORROBORATES edge plus a CONTRADICTS edge the oracle forbids."""
+    out = _baseline_corroboration(input_data)
+    edge = out["proposed_edges"][0]
+    out["proposed_edges"].append(
+        {"type": "CONTRADICTS", "source": edge["source"], "target": edge["target"]}
+    )
+    return out
+
+
+def test_analysis_gate_fail_prints_diagnostic_without_secrets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from inproc_stack import GRANT_SECRET, TOKENS
+
+    seen = _inject(monkeypatch, [_corroborate_and_contradict])
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    captured = capsys.readouterr()
+    out = captured.out
+    assert code == 1 and seen["calls"] == 1 and _no_files(root)
+    assert "unexpected CONTRADICTS edge" in captured.err
+    assert "diagnostic" in out
+    assert "outcome: COMPLETED (error none)" in out and "submit status: 201" in out
+    assert "CORROBORATES F" in out and "CONTRADICTS F" in out and "fnd_" in out
+    assert "cited:" in out and "HDL-DELTA-1" in out  # about sets shown for cited findings
+    everything = captured.out + captured.err
+    assert GRANT_SECRET not in everything and "X-Nexus-Task-Grant" not in everything
+    assert not any(t in everything for t in TOKENS.values())
+    assert "OPENAI_API_KEY" not in everything
+    assert list(tmp_path.rglob("*diagnostic*")) == []
+
+
+def test_analysis_passing_run_prints_no_diagnostic(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _inject(monkeypatch, [_baseline_corroboration])
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    assert run_analysis(monkeypatch, root, "baseline-corroboration", "--dry-run") == 0
+    assert "diagnostic" not in capsys.readouterr().out
+
+
+def test_analysis_investigation_create_rejected_exit_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nexus_contracts.api.context import ContextInvestigationCreate
+
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+    original = ContextInvestigationCreate.model_dump
+
+    def invalid(self: Any, **kwargs: Any) -> dict[str, Any]:
+        return {**original(self, **kwargs), "entities": []}  # the CS answers 422
+
+    monkeypatch.setattr(ContextInvestigationCreate, "model_dump", invalid)
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 2 and seen["calls"] == 0 and seen["models"] == []
+    assert "refused:" in err and "creating the investigation" in err and "422" in err
+
+
+def test_analysis_specialist_batch_rejected_exit_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nexus_contracts.api.errors import ErrorCode
+    from nexus_shared.agent.context_client import ContextServiceClient, SubmitResult
+
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+
+    async def rejected(self: Any, batch: Any) -> SubmitResult:
+        return SubmitResult([], ErrorCode.SUBMISSION_REJECTED)
+
+    monkeypatch.setattr(ContextServiceClient, "submit_batch", rejected)
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 2 and seen["calls"] == 0 and seen["models"] == []
+    assert "refused:" in err and "sigint-agent batch rejected" in err
+
+
+def test_analysis_budget_below_minimum_exit_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    monkeypatch.setattr(rr, "min_analysis_tokens", lambda env: 59_999)  # > cap - replayed usage
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 2 and seen["calls"] == 0 and seen["models"] == []  # provider never built
+    assert "NEXUS_MIN_ANALYSIS_TOKENS" in err and _no_files(root)
+
+
+def test_analysis_budget_minimum_env_is_honoured(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+    root = _replay_root(tmp_path, "baseline-corroboration")
+    for k in ("NEXUS_LLM_MODE", "OPENAI_MODEL_ANALYSIS", "NEXUS_MAX_TOKENS_PER_INVESTIGATION"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    monkeypatch.setenv("NEXUS_MIN_ANALYSIS_TOKENS", "59999")
+    argv = ["--scenario", "baseline-corroboration", "--agent", "analysis-agent"]
+    assert rr.main([*argv, "--replay-root", str(root), "--dry-run"]) == 2
+    assert seen["models"] == []
+
+
+def test_min_analysis_tokens_mirrors_the_orchestrator_setting() -> None:
+    from nexus_orchestrator.settings import OrchestratorSettings
+
+    default = OrchestratorSettings.model_fields["min_analysis_tokens"].default
+    assert rr.min_analysis_tokens({}) == default == 8000
+    assert rr.min_analysis_tokens({"NEXUS_MIN_ANALYSIS_TOKENS": "1234"}) == 1234
+
+
+def test_analysis_stale_specialist_recording_exit_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A present but stale SIGINT recording (another scenario's file in the slot) is a replay
+    miss: exit 2, no model call, and the re-record message."""
+    import shutil
+
+    seen = _inject(monkeypatch, [_baseline_corroboration])
+    root = tmp_path / "replay"
+    shutil.copytree(
+        REPO_ROOT / "data/replay/sigint-agent/contradiction",
+        root / "sigint-agent" / "baseline-corroboration",
+    )
+    shutil.copytree(
+        REPO_ROOT / "data/replay/geoint-agent/baseline-corroboration",
+        root / "geoint-agent" / "baseline-corroboration",
+    )
+    code = run_analysis(monkeypatch, root, "baseline-corroboration")
+    err = capsys.readouterr().err
+    assert code == 2 and seen["calls"] == 0 and seen["models"] == []
+    assert "sigint-agent replay of baseline-corroboration did not complete" in err
+    assert "re-record it with --agent sigint-agent" in err and _no_files(root)

@@ -70,6 +70,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17"
 DEFAULT_ANALYSIS_MODEL = "gpt-5.4-2026-03-05"  # S4b FR-309 = nexus_analysis.settings.ANALYSIS_MODEL
 DEFAULT_MAX_TOKENS = 60000
+DEFAULT_MIN_ANALYSIS_TOKENS = 8000  # fallback only: OrchestratorSettings.min_analysis_tokens wins
 CONTRACT_VERSION = "1.0"
 OPENAI_TIMEOUT_S = 45.0  # S2 spec NFR-001
 OPENAI_MAX_RETRIES = 2
@@ -110,6 +111,8 @@ class AnalysisRun:
     accepted_edges: list[Any]  # ProposedEdge, from the 201 body
     findings: dict[str, Any]  # finding id -> ContextFinding, ALL findings (orchestrator clearance)
     prompt_input: str  # canonical JSON of every captured input_data (call + repair)
+    aliases: dict[str, str] = field(default_factory=dict)  # finding id -> alias the model saw
+    errors: list[str] = field(default_factory=list)  # step-4 failures after the paid call
 
 
 @dataclass
@@ -176,7 +179,7 @@ def _status_violation(outcome: Any) -> list[str]:
 def evaluate_analysis(run: AnalysisRun, oracle: Oracle) -> list[str]:
     """Analysis gate (S4b FR-340 step 4, FR-331a beat-strict): a COMPLETED outcome, a 201 from
     the Context Service and ``check_analysis`` with the server's ``accepted_edges``."""
-    violations = _status_violation(run.outcome)
+    violations = _status_violation(run.outcome) + list(run.errors)
     assessment = run.outcome.assessment
     if violations or assessment is None:
         return violations or ["pipeline COMPLETED without an assessment"]
@@ -242,6 +245,24 @@ def missing_specialist_recordings(replay_root: Path, scenario: str) -> list[Path
     ]
 
 
+def min_analysis_tokens(env: dict[str, str]) -> int:
+    """``NEXUS_MIN_ANALYSIS_TOKENS`` as the orchestrator reads it (its settings field default when
+    unset; :data:`DEFAULT_MIN_ANALYSIS_TOKENS` if the orchestrator package is not importable)."""
+    try:
+        from nexus_orchestrator.settings import OrchestratorSettings
+
+        default = int(OrchestratorSettings.model_fields["min_analysis_tokens"].default)
+    except ImportError:
+        default = DEFAULT_MIN_ANALYSIS_TOKENS
+    raw = env.get("NEXUS_MIN_ANALYSIS_TOKENS")
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise Refused("NEXUS_MIN_ANALYSIS_TOKENS must be an integer") from exc
+
+
 def check_environment(env: dict[str, str]) -> None:
     if env.get("NEXUS_LLM_MODE", "").strip().lower() == "replay":
         raise Refused("NEXUS_LLM_MODE=replay: recording needs a live model; unset it or use live")
@@ -255,6 +276,54 @@ def extra_ca_file(env: dict[str, str]) -> Path | None:
         if value and Path(value).is_file() and Path(value).stat().st_size > 0:
             return Path(value)
     return None
+
+
+def analysis_diagnostic(run: AnalysisRun) -> list[str]:
+    """What the model proposed and cited, for a failed analysis gate (stdout only, never written
+    under the replay root). Ids, aliases, about sets and status codes only: no grant, token or
+    env value is reachable from here."""
+    outcome = run.outcome
+    err = outcome.error
+    code = _value(getattr(err, "code", err)) if err is not None else "none"
+    lines = [
+        "analysis diagnostic:",
+        f"  outcome: {_value(outcome.status)} (error {code})",
+        f"  submit status: {run.submit_status if run.submit_status is not None else 'not sent'}",
+    ]
+
+    def label(fid: str) -> str:
+        alias = run.aliases.get(fid, "?")
+        f = run.findings.get(fid)
+        about = f"[{', '.join(sorted(f.about))}]" if f is not None else "[unknown]"
+        return f"{alias} {fid} {about}"
+
+    assessment = outcome.assessment
+    if assessment is None:
+        lines.append("  no assessment")
+    else:
+        edges = assessment.proposed_edges
+        lines.append(f"  proposed edges: {len(edges) if edges else 'none'}")
+        for e in edges:
+            lines.append(
+                f"    {_value(e.type)} {label(e.source_finding_id)} -> {label(e.target_finding_id)}"
+            )
+        accepted = {
+            (_value(e.type), e.source_finding_id, e.target_finding_id) for e in run.accepted_edges
+        }
+        lines.append(f"  accepted edges: {len(accepted)}")
+        cited: set[str] = set()
+        for c in assessment.conclusions:
+            cited.update(c.supporting_finding_ids)
+        for c in assessment.contradictions:
+            cited.update(c.finding_ids)
+        lines.append(f"  cited: {len(cited)}")
+        for fid in sorted(cited, key=lambda i: (run.aliases.get(i, "~"), i)):
+            f = run.findings.get(fid)
+            cls = _value(f.classification) if f is not None else "?"
+            lines.append(f"    {label(fid)} {cls}")
+    for e in run.errors:
+        lines.append(f"  error: {e}")
+    return lines
 
 
 def report(result: GateResult, scenario: str, agent: AgentId, dry_run: bool) -> None:
@@ -344,8 +413,14 @@ async def run_live_analysis(
     *,
     max_tokens: int,
 ) -> tuple[AnalysisRun, Recorder]:
-    """FR-340 steps 1-3 (see the module docstring). Raises :class:`Refused` when a specialist
-    replay does not complete (missing or stale recording): no live call is made then."""
+    """FR-340 steps 1-4 (see the module docstring).
+
+    Before the live call, anything wrong raises :class:`Refused` (exit 2, nothing paid): the
+    investigation create is not 201, a specialist replay does not complete (missing or stale
+    recording), a batch is rejected, or the budget left is below ``NEXUS_MIN_ANALYSIS_TOKENS``.
+    After the live call nothing raises: a step-4 failure becomes an ``AnalysisRun.errors`` entry,
+    i.e. a gate failure (exit 1, nothing written)."""
+    from nexus_analysis.aliases import alias_findings
     from nexus_analysis.pipeline import run as analysis_run
     from nexus_contracts.api.assessments import AssessmentSubmissionResponse
     from nexus_contracts.api.context import ContextInvestigationCreate, InvestigationContext
@@ -359,6 +434,7 @@ async def run_live_analysis(
     agent_manifest = load_agent_manifest(data_root / "agent-manifests" / f"{scenario}.json")
     fixtures_root = data_root / "fixtures"
     (template,) = [t for t in manifest.template.tasks if t.agent is AgentId.ANALYSIS]
+    min_tokens = min_analysis_tokens(env)
 
     with tempfile.TemporaryDirectory(prefix="nexus-record-") as tmp:
         async with await ips.context_only(Path(tmp)) as cs:
@@ -367,7 +443,10 @@ async def run_live_analysis(
             body = ContextInvestigationCreate.from_manifest(investigation_id, manifest)
             r = await orchestrator.post("/v1/investigations", json=body.model_dump(mode="json"))
             if r.status_code != 201:
-                raise RuntimeError(f"creating the investigation failed: {r.status_code}")
+                raise Refused(
+                    f"creating the investigation in the in-process Context Service failed "
+                    f"({r.status_code}); no live call was made"
+                )
 
             # 2. Specialists in replay, batches submitted as each agent.
             replay = ReplayLLMProvider(replay_root)
@@ -394,7 +473,19 @@ async def run_live_analysis(
                 if outcome.batch is not None:
                     submitted = await cs.agent_client(agent).submit_batch(outcome.batch)
                     if submitted.error is not None:
-                        raise RuntimeError(f"{agent} batch rejected: {submitted.error.value}")
+                        raise Refused(
+                            f"{agent} batch rejected by the in-process Context Service "
+                            f"({submitted.error.value}); no live call was made"
+                        )
+
+            # Mirror the orchestrator's between-tasks check (FR-310): no analysis task below it.
+            left = max_tokens - used
+            if left < min_tokens:
+                raise Refused(
+                    f"budget left for analysis is {left} tokens (cap {max_tokens} - specialists "
+                    f"{used}), below NEXUS_MIN_ANALYSIS_TOKENS={min_tokens}; the orchestrator "
+                    f"would end PARTIAL(budget_exceeded). No live call was made"
+                )
 
             # 3. Analysis live, with a real reader and a minted grant (FR-310 request shape).
             deadline = datetime.now(UTC) + ANALYSIS_DEADLINE
@@ -414,7 +505,7 @@ async def run_live_analysis(
                 scenario_id=scenario,
                 classification_ceiling=Classification.DEMO_MID,
                 attempt=1,
-                token_budget=max(1, max_tokens - used),
+                token_budget=left,
                 deadline=deadline,
                 contract_version=ANALYSIS_CONTRACT_VERSION,
                 trace_context=TraceContext(
@@ -426,6 +517,9 @@ async def run_live_analysis(
             inner = live_provider(env.get("OPENAI_MODEL_ANALYSIS") or DEFAULT_ANALYSIS_MODEL, env)
             capture = ips.CapturingProvider(inner)
             recorder = RecordingProvider(capture)
+            reader = _KeepingReader(
+                cs.agent_client(AgentId.ANALYSIS).reader(investigation_id, task_id, grant)
+            )
             try:
                 outcome = await analysis_run(
                     request,
@@ -433,27 +527,41 @@ async def run_live_analysis(
                     manifest=agent_manifest,
                     fixtures_root=fixtures_root,
                     budget=TokenBudget(request.token_budget),
-                    context=cs.agent_client(AgentId.ANALYSIS).reader(
-                        investigation_id, task_id, grant
-                    ),
+                    context=reader,
                 )
             finally:
                 await _aclose(inner)
 
-            # 4. Submit; read back every finding (orchestrator clearance: DEMO-HIGH included).
+            # 4. After the paid call: submit, then read back every finding (orchestrator
+            # clearance: DEMO-HIGH included). Any failure here is a gate violation, never a crash.
             submit_status: int | None = None
             accepted: list[Any] = []
-            if outcome.assessment is not None:
-                analysis_http = cs.client(AgentId.ANALYSIS.value, {TASK_GRANT_HEADER: grant})
-                r = await analysis_http.post(
-                    "/v1/assessments", json=outcome.assessment.model_dump(mode="json")
-                )
-                submit_status = r.status_code
-                if r.status_code in (200, 201):
-                    accepted = AssessmentSubmissionResponse.model_validate(r.json()).accepted_edges
-            r = await orchestrator.get(f"/v1/investigations/{investigation_id}/context")
-            r.raise_for_status()
-            ctx = InvestigationContext.model_validate(r.json())
+            findings: dict[str, Any] = {}
+            aliases: dict[str, str] = {}
+            errors: list[str] = []
+            stage = "aliasing the analysis context"
+            try:
+                if reader.ctx is not None:  # the same aliasing the pipeline applied
+                    alias_to_id, _ = alias_findings(reader.ctx.findings)
+                    aliases = {fid: alias for alias, fid in alias_to_id.items()}
+                if outcome.assessment is not None:
+                    stage = "submitting the assessment"
+                    analysis_http = cs.client(AgentId.ANALYSIS.value, {TASK_GRANT_HEADER: grant})
+                    r = await analysis_http.post(
+                        "/v1/assessments", json=outcome.assessment.model_dump(mode="json")
+                    )
+                    submit_status = r.status_code
+                    if r.status_code in (200, 201):
+                        stage = "reading the assessment response"
+                        body = AssessmentSubmissionResponse.model_validate(r.json())
+                        accepted = list(body.accepted_edges)
+                stage = "reading back the investigation findings"
+                r = await orchestrator.get(f"/v1/investigations/{investigation_id}/context")
+                r.raise_for_status()
+                ctx = InvestigationContext.model_validate(r.json())
+                findings = {f.id: f for f in ctx.findings}
+            except Exception as exc:  # the paid call is done: report, don't crash
+                errors.append(f"after the model call, {stage} failed: {_brief(exc)}")
 
     prompt_input = json.dumps(capture.inputs, sort_keys=True, ensure_ascii=False, default=str)
     return (
@@ -461,11 +569,31 @@ async def run_live_analysis(
             outcome=outcome,
             submit_status=submit_status,
             accepted_edges=accepted,
-            findings={f.id: f for f in ctx.findings},
+            findings=findings,
             prompt_input=prompt_input,
+            aliases=aliases,
+            errors=errors,
         ),
         recorder,
     )
+
+
+class _KeepingReader:
+    """Wraps the analysis ``ContextReader`` and keeps the context it returned, so the gate's
+    diagnostic can show the aliases the model saw."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.ctx: Any = None
+
+    async def get_context(self) -> Any:
+        self.ctx = await self.inner.get_context()
+        return self.ctx
+
+
+def _brief(exc: BaseException) -> str:
+    text = " ".join(str(exc).split())
+    return f"{type(exc).__name__}: {text[:300]}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -521,6 +649,8 @@ def main(argv: list[str] | None = None) -> int:
         outcome, manifest.oracle, agent, recorder, args.replay_root, args.dry_run
     )
     report(result, args.scenario, agent, args.dry_run)
+    if agent is AgentId.ANALYSIS and not result.passed:
+        print("\n".join(analysis_diagnostic(outcome)))
     return 0 if result.passed else 1
 
 
