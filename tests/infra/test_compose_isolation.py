@@ -123,3 +123,27 @@ def test_chaos_override_only_sets_environment() -> None:
         assert set(svc) == {"environment"}, name
     agents = [s for n, s in chaos["services"].items() if n.endswith("-agent")]
     assert agents and all(s["environment"]["NEXUS_LLM_MODE"] == "replay" for s in agents)
+
+
+def test_chaos_override_never_dispatches_analysis_live() -> None:
+    """`make chaos` covers the S3 ACs and must never reach a paid LLM (S4b final review C1).
+
+    Two guards, both required: the orchestrator does not enable the analysis agent (so the
+    PARTIAL(agent_not_enabled) / PARTIAL(deadline_exceeded) endings chaos.sh asserts still hold),
+    and the analysis agent is pinned to replay in case it is ever dispatched anyway. Every
+    ``*-agent`` service in compose.yaml must appear in the override pinned to replay, so a new
+    agent cannot inherit ``NEXUS_LLM_MODE: live`` silently."""
+    chaos = yaml.safe_load((COMPOSE.parent / "compose.chaos.yaml").read_text())["services"]
+    enabled = chaos["orchestrator"]["environment"]["NEXUS_ENABLED_AGENTS"].split(",")
+    assert enabled == ["sigint-agent", "geoint-agent"]
+    base = yaml.safe_load(COMPOSE.read_text())["services"]
+    for name in (n for n in base if n.endswith("-agent")):
+        assert chaos.get(name, {}).get("environment", {}).get("NEXUS_LLM_MODE") == "replay", name
+
+
+def test_chaos_script_refuses_a_live_analysis_agent() -> None:
+    """chaos.sh checks, before any scenario, that analysis-agent runs in replay and that the
+    orchestrator's enabled agents exclude analysis-agent (S4b final review C1)."""
+    script = (COMPOSE.parents[2] / "scripts/chaos.sh").read_text()
+    assert "exec -T analysis-agent printenv NEXUS_LLM_MODE" in script
+    assert "exec -T orchestrator printenv NEXUS_ENABLED_AGENTS" in script
