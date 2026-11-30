@@ -269,6 +269,26 @@ async def test_advance_deadline_capped_by_investigation_deadline(store, make_set
     assert row.deadline == start + timedelta(seconds=600)
 
 
+@pytest.mark.parametrize("past", [0, 1])
+async def test_advance_not_ready_once_investigation_deadline_passed(
+    store, make_settings, past: int
+) -> None:
+    """M1: a tick that reaches the advance after the investigation deadline (at or past it) must
+    not create an analysis row or an ANALYZING event; the deadline step ends the investigation."""
+    db, repo = store
+    start = utcnow()
+    inv_id = await seed(db, repo, start, {SIG: (T.COMPLETED, None), GEO: (T.COMPLETED, None)})
+    clock = FakeClock(start + timedelta(seconds=600 + past))
+
+    assert await advance(db, repo, make_settings(**ANALYSIS_ON), clock, inv_id) is (
+        AnalysisAdvance.NOT_READY
+    )
+    assert await analysis_rows(repo, inv_id) == []
+    inv = await repo.investigation_record(inv_id)
+    assert inv is not None and inv.status is I.RUNNING
+    assert [e for e in await status_events(repo, inv_id) if e["to_status"] == "ANALYZING"] == []
+
+
 async def test_advance_concurrent_creates_one_row(store, make_settings) -> None:
     """Review Focus 1: two advances racing on the same store create exactly one analysis row."""
     db, repo = store

@@ -77,10 +77,14 @@ def ready_for_analysis(
     now: datetime,
     template: TemplateTask | None,
 ) -> bool:
-    """FR-310's precondition: RUNNING, analysis enabled for this template, no analysis row yet,
-    every specialist row final (terminal, no re-dispatch window open) and ≥1 COMPLETED. The
-    budget is not part of it: a short budget is the other branch of the same step."""
+    """FR-310's precondition: RUNNING, analysis enabled for this template, before the
+    investigation deadline, no analysis row yet, every specialist row final (terminal, no
+    re-dispatch window open) and ≥1 COMPLETED. The budget is not part of it: a short budget is
+    the other branch of the same step. Past the deadline the deadline step (FR-123) ends the
+    investigation; entering ANALYZING first would log a spurious event and row."""
     if inv.status is not InvestigationStatus.RUNNING or template is None:
+        return False
+    if now >= inv.deadline:
         return False
     if any(t.agent_id is AgentId.ANALYSIS for t in tasks):
         return False
