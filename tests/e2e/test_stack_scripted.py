@@ -155,7 +155,7 @@ async def test_full_run_completes(tmp_path: Path) -> None:
 # -- Partial-a (Ruling R4) ----------------------------------------------------------------------
 
 
-async def test_partial_a_geoint_disabled(tmp_path: Path) -> None:
+async def test_partial_a_geoint_failed(tmp_path: Path) -> None:
     """GEOINT enabled, but its provider fails: GEOINT ends FAILED, analysis runs with
     ``missing_sources=[geoint-agent]`` and the fixed GEOINT gap line first, investigation PARTIAL.
     """
@@ -169,7 +169,8 @@ async def test_partial_a_geoint_disabled(tmp_path: Path) -> None:
     assert task_of(inv, GEO).status is T.FAILED
     assert request.missing_sources == [GEO]
     assert body.information_gaps[0] == GEOINT_GAP
-    assert inv.status is I.PARTIAL
+    # analysis COMPLETED with a specialist missing: PARTIAL with that specialist's reason
+    assert (inv.status, inv.status_reason) == (I.PARTIAL, ErrorCode.LLM_UNAVAILABLE)
     assert inv.assessment_id == body.assessment_id
 
 
@@ -237,6 +238,35 @@ async def test_cancel_during_analyzing(tmp_path: Path) -> None:
 
     assert inv.status is I.CANCELLED and inv.assessment_id is None
     assert task_of(inv, ANA).status is T.CANCELLED
+    assert nodes == []  # no Assessment node anywhere in the Context Service graph
+
+
+async def test_investigation_deadline_during_analyzing(tmp_path: Path) -> None:
+    """Spec §11: the investigation deadline passes while ANALYZING. The analysis task is
+    cancelled, the investigation ends PARTIAL(investigation_deadline) (a specialist COMPLETED)
+    and no Assessment node is written, even when the blocked run is released afterwards."""
+    gate = Gate()
+    overrides = {"investigation_deadline_seconds": 5.0}
+    chosen = providers(analysis=scripted([gate]))
+    async with stack(tmp_path, providers=chosen, settings_overrides=overrides) as s:
+        inv_id = await create(s)
+        await asyncio.wait_for(gate.entered.wait(), TIMEOUT)
+        assert (await get(s, inv_id)).status is I.ANALYZING
+
+        async def ended() -> bool:
+            return (await get(s, inv_id)).status.is_terminal
+
+        await wait_until(ended, TIMEOUT)
+        gate.release.set()  # a run the deadline failed to stop would now try to submit
+        await asyncio.wait_for(s.runner(ANA).drain(), TIMEOUT)
+        inv = await get(s, inv_id)
+        timeline = await statuses(s, inv_id)
+        nodes = await assessment_nodes(s)
+
+    assert (inv.status, inv.status_reason) == (I.PARTIAL, ErrorCode.INVESTIGATION_DEADLINE)
+    assert timeline == ["CREATED", "RUNNING", "ANALYZING", "PARTIAL"]
+    assert task_of(inv, ANA).status is T.CANCELLED
+    assert inv.assessment_id is None
     assert nodes == []  # no Assessment node anywhere in the Context Service graph
 
 
