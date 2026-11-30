@@ -71,6 +71,20 @@ def test_foreign_evidence_rejected() -> None:
     assert _check("per ev-geo-005") == [REF_MSG]
 
 
+def test_foreign_named_evidence_rejected() -> None:
+    """Real evidence ids also use upper-case suffixes (ev-sig-HI, ev-sig-RLY, ev-sig-IND in the
+    scenario packs): a foreign one is caught like a numeric one (S4b final review I2)."""
+    assert _check("per ev-sig-HI") == [REF_MSG]
+    assert _check("per ev-sig-RLY and ev-sig-IND") == [REF_MSG]
+
+
+def test_named_evidence_allowed_and_ordinary_words_ignored() -> None:
+    allowed = frozenset({"ev-sig-HI"})
+    assert text_violations("s", "per ev-sig-HI.", allowed) == []
+    # lower-case or over-long suffixes are not evidence ids
+    assert text_violations("s", "ev-sig-high ev-sig-TOOLONG ev-sig-H", frozenset()) == []
+
+
 def test_foreign_entity_and_handle_rejected() -> None:
     assert _check("ENT-BRAVO was there") == [REF_MSG]
     assert _check("HDL-ZULU-9 called") == [REF_MSG]
