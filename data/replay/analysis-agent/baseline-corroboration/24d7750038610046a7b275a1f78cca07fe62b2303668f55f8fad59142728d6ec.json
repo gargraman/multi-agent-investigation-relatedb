@@ -1,0 +1,316 @@
+{
+  "key_material": {
+    "agent_id": "analysis-agent",
+    "call_ordinal": 0,
+    "normalized_input": {
+      "entities": [
+        {
+          "display_name": "Subject BRAVO",
+          "id": "ENT-BRAVO",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject CHARLIE",
+          "id": "ENT-CHARLIE",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject DELTA",
+          "id": "ENT-DELTA",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject ECHO",
+          "id": "ENT-ECHO",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "kestrel-7",
+          "id": "HDL-ALPHA-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "marten-3",
+          "id": "HDL-CHARLIE-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "heron-5",
+          "id": "HDL-DELTA-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "lynx-2",
+          "id": "HDL-ECHO-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "Vellmark cell C4-R0",
+          "id": "LOC-GRID-04",
+          "type": "LOCATION"
+        },
+        {
+          "display_name": "Vellmark cell C2-R2",
+          "id": "LOC-GRID-14",
+          "type": "LOCATION"
+        },
+        {
+          "display_name": "Vellmark cell C3-R2",
+          "id": "LOC-GRID-15",
+          "type": "LOCATION"
+        }
+      ],
+      "findings": [
+        {
+          "alias": "F1",
+          "assertions": [
+            {
+              "location": "LOC-GRID-15",
+              "subject": "ENT-BRAVO",
+              "type": "PLACED_AT",
+              "valid_from": "2026-10-14T10:00:00+00:00",
+              "valid_until": "2026-10-14T12:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.58,
+          "confidence_band": "MODERATE",
+          "evidence_ids": [
+            "ev-geo-007"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F1\nENT-BRAVO is observed at LOC-GRID-15, but the evidence does not show overlap with any other subject there.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F2",
+          "assertions": [
+            {
+              "location": "LOC-GRID-04",
+              "subject": "ENT-DELTA",
+              "type": "PLACED_AT",
+              "valid_from": "2026-10-16T13:00:00+00:00",
+              "valid_until": "2026-10-16T15:00:00+00:00"
+            },
+            {
+              "location": "LOC-GRID-04",
+              "subject": "ENT-ECHO",
+              "type": "PLACED_AT",
+              "valid_from": "2026-10-16T13:30:00+00:00",
+              "valid_until": "2026-10-16T14:30:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.96,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-geo-011"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F2\nENT-DELTA and ENT-ECHO are co-located at LOC-GRID-04 during overlapping windows.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F3",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-12T07:15:00+00:00",
+              "valid_until": "2026-10-12T07:18:00+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-13T07:20:00+00:00",
+              "valid_until": "2026-10-13T07:23:30+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-14T07:05:00+00:00",
+              "valid_until": "2026-10-14T07:05:01+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-15T07:30:00+00:00",
+              "valid_until": "2026-10-15T07:32:30+00:00"
+            }
+          ],
+          "classification": "DEMO-MID",
+          "confidence": 0.95,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-004"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F3\nHDL-ALPHA-1 and HDL-CHARLIE-1 show repeated contact across 4 interactions on 4 days, mostly early-morning voice calls with one brief text.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F4",
+          "assertions": [
+            {
+              "location": "LOC-GRID-14",
+              "subject": "ENT-CHARLIE",
+              "type": "PLACED_AT",
+              "valid_from": "2026-10-14T09:00:00+00:00",
+              "valid_until": "2026-10-14T11:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.58,
+          "confidence_band": "MODERATE",
+          "evidence_ids": [
+            "ev-geo-002"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F4\nENT-CHARLIE is observed at LOC-GRID-14, but the evidence does not show overlap with any other subject there.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F5",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-ECHO-1",
+              "subject": "HDL-DELTA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-15T20:00:00+00:00",
+              "valid_until": "2026-10-15T20:00:01+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-ECHO-1",
+              "subject": "HDL-DELTA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-10-16T13:40:00+00:00",
+              "valid_until": "2026-10-16T13:41:30+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.84,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-009"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F5\nHDL-DELTA-1 and HDL-ECHO-1 ունեն two short contacts on 2 days, which looks like limited incidental contact rather than an established pattern.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        }
+      ],
+      "missing_sources": [],
+      "objective": "Identify recurring contact and co-location patterns among the fictional subjects in the supplied synthetic metadata, and assess whether any subjects are connected."
+    },
+    "prompt_sha256": "004de79bd7746cf130e5274dd31a0b461baeef3c83c2ecc5c106116e8ffd5b5e",
+    "prompt_version": "analysis-assess@1.0.0",
+    "scenario_id": "baseline-corroboration",
+    "schema_version": "analysis-llm-output@1.0.0",
+    "task_type": "assess_findings"
+  },
+  "model_id": "gpt-5.4-2026-03-05",
+  "response": {
+    "conclusions": [
+      {
+        "confidence": 0.95,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F3 reports repeated contact between kestrel-7 and marten-3 across four separate interactions on four days.",
+        "supporting_findings": [
+          "F3"
+        ]
+      },
+      {
+        "confidence": 0.96,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F2 reports that Subject DELTA and Subject ECHO were co-located in Vellmark cell C4-R0 during overlapping time windows on 2026-10-16.",
+        "supporting_findings": [
+          "F2"
+        ]
+      },
+      {
+        "confidence": 0.84,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [
+          "The observed contact count is small and brief."
+        ],
+        "statement": "F5 reports two short contacts between heron-5 and lynx-2 on two days, indicating some direct communication but a limited pattern.",
+        "supporting_findings": [
+          "F5"
+        ]
+      },
+      {
+        "confidence": 0.78,
+        "confidence_band": "MODERATE",
+        "kind": "INFERENCE",
+        "limitations": [
+          "The findings do not explicitly map heron-5 to Subject DELTA or lynx-2 to Subject ECHO.",
+          "limitations are based on temporal alignment and naming/context rather than a direct identity-link finding."
+        ],
+        "statement": "Subject DELTA and Subject ECHO are likely connected because they were both co-located and their corresponding handles also had short contact activity close to that co-location window.",
+        "supporting_findings": [
+          "F2",
+          "F5"
+        ]
+      },
+      {
+        "confidence": 0.62,
+        "confidence_band": "MODERATE",
+        "kind": "INFERENCE",
+        "limitations": [
+          "F1 and F4 place different subjects in different locations.",
+          "No finding reports contact or same-cell co-location between Subject BRAVO and Subject CHARLIE."
+        ],
+        "statement": "There is insufficient evidence to conclude that Subject BRAVO and Subject CHARLIE directly interacted on 2026-10-14 despite being placed in adjacent cells during overlapping windows.",
+        "supporting_findings": [
+          "F1",
+          "F4"
+        ]
+      }
+    ],
+    "contradictions": [],
+    "follow_up_questions": [
+      "Which person entities, if any, are associated with kestrel-7 and marten-3?",
+      "Which person entities, if any, are associated with heron-5 and lynx-2?",
+      "Is there any additional evidence placing Subject BRAVO and Subject CHARLIE in the same location or in direct contact on 2026-10-14?",
+      "Are there additional movement or contact records showing repeated meetings between Subject DELTA and Subject ECHO?"
+    ],
+    "information_gaps": [
+      "No finding directly links any handle to a specific person entity, so connections between handle-level contacts and subject-level movements remain partly unconfirmed.",
+      "No direct contact or co-location finding connects Subject BRAVO with Subject CHARLIE, only nearby but distinct placements.",
+      "No finding shows whether Subject BRAVO, Subject CHARLIE, Subject DELTA, or Subject ECHO have recurring movement patterns beyond the listed windows.",
+      "The relationship between the repeated kestrel-7 and marten-3 contacts and any person entities is unknown."
+    ],
+    "proposed_edges": [
+      {
+        "source": "F2",
+        "target": "F5",
+        "type": "CORROBORATES"
+      }
+    ],
+    "summary": "The findings show one clear recurring contact pattern between kestrel-7 and marten-3, and one clear co-location between Subject DELTA and Subject ECHO in Vellmark cell C4-R0 on 2026-10-16. There is also limited contact between heron-5 and lynx-2 that aligns in time with the DELTA/ECHO co-location, suggesting a possible connection, while Subject BRAVO and Subject CHARLIE are only separately placed in nearby cells without direct evidence of interaction."
+  },
+  "usage": {
+    "input_tokens": 2785,
+    "llm_calls": 1,
+    "output_tokens": 765
+  }
+}
