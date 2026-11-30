@@ -24,11 +24,10 @@ from .test_assessments import (
     ANALYSIS_POST,
     INV,
     INV_B,
-    URL,
     Seeded,
-    _post_ok,
     _set_assessment,
     assessment_body,
+    post_assessment_ok,
     retrieve,
 )
 
@@ -51,7 +50,7 @@ def contradictions_url(entity: str, inv: str = INV) -> str:
 
 async def assess(client: httpx.AsyncClient, supporting: list[str], task: str = base.TASK) -> str:
     await retrieve(client, task=task)
-    resp = await _post_ok(client, URL, assessment_body(supporting, task=task), ANALYSIS_POST)
+    resp = await post_assessment_ok(client, assessment_body(supporting, task=task))
     return resp["assessment_id"]
 
 

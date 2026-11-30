@@ -110,3 +110,6 @@ oracle:
   hidden_paths: []
   expected_denials: []
   canary_strings: []
+  analysis:  # S4b FR-331/FR-332, derived from `contradictions` above (one source of truth)
+    expected_edges:
+      - {type: CONTRADICTS, about_a: [ENT-ALPHA, LOC-GRID-02], about_b: [ENT-ALPHA, LOC-GRID-21]}

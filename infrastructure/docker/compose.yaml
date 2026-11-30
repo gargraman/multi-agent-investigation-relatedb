@@ -31,6 +31,10 @@ services:
       NEXUS_TOKEN_ORCHESTRATOR: ${NEXUS_TOKEN_ORCHESTRATOR:?run make secrets}
       NEXUS_TOKEN_SIGINT_AGENT: ${NEXUS_TOKEN_SIGINT_AGENT:?run make secrets}
       NEXUS_TOKEN_GEOINT_AGENT: ${NEXUS_TOKEN_GEOINT_AGENT:?run make secrets}
+      NEXUS_TOKEN_ANALYSIS_AGENT: ${NEXUS_TOKEN_ANALYSIS_AGENT:?run make secrets}
+      # S4b FR-352: verifies the analysis task grant; startup fails without it. Non-secret dev
+      # default; set NEXUS_TASK_GRANT_SECRET in .env to override. Never logged.
+      NEXUS_TASK_GRANT_SECRET: ${NEXUS_TASK_GRANT_SECRET:-nexus-dev-task-grant-secret-not-for-prod}
       RELATE_STORE_PATH: /data/relate
     volumes:
       - relate-store:/data          # only this service mounts the store (AC5)
@@ -57,8 +61,10 @@ services:
       # S1: nothing leaves CREATED until the workflow lands (S3), so the spec default of 2 would
       # block the third create. Restoring the default of 2 is deferred to S3b.
       NEXUS_MAX_CONCURRENT_INVESTIGATIONS: ${NEXUS_MAX_CONCURRENT_INVESTIGATIONS:-20}
-      NEXUS_ENABLED_AGENTS: sigint-agent,geoint-agent
-      NEXUS_AGENT_URLS: '{"sigint-agent":"http://sigint-agent:8000","geoint-agent":"http://geoint-agent:8000"}'
+      NEXUS_ENABLED_AGENTS: sigint-agent,geoint-agent,analysis-agent
+      NEXUS_AGENT_URLS: '{"sigint-agent":"http://sigint-agent:8000","geoint-agent":"http://geoint-agent:8000","analysis-agent":"http://analysis-agent:8000"}'
+      # S4b FR-350: signs the analysis task grant; must match the Context Service's value.
+      NEXUS_TASK_GRANT_SECRET: ${NEXUS_TASK_GRANT_SECRET:-nexus-dev-task-grant-secret-not-for-prod}
     volumes:
       - orchestrator-state:/data
       - ../../data/scenarios:/app/data/scenarios:ro   # manifests only; never fixtures
@@ -67,6 +73,7 @@ services:
       context-service: {condition: service_healthy}
       sigint-agent: {condition: service_healthy}
       geoint-agent: {condition: service_healthy}
+      analysis-agent: {condition: service_healthy}
     stop_grace_period: 15s
     deploy:
       resources:
@@ -152,6 +159,46 @@ services:
       resources:
         limits: {cpus: "1.0", memory: 512m}
 
+  analysis-agent:
+    build:
+      <<: *python-build
+      args:
+        PACKAGE: nexus-analysis
+        MODULE: nexus_analysis
+    image: nexus/analysis-agent:dev
+    environment:
+      <<: *common-env
+      SERVICE_NAME: analysis-agent
+      SERVICE_TOKEN: ${NEXUS_TOKEN_ANALYSIS_AGENT:?run make secrets}
+      NEXUS_TOKEN_ORCHESTRATOR: ${NEXUS_TOKEN_ORCHESTRATOR:?run make secrets}
+      CONTEXT_SERVICE_URL: http://context-service:8000
+      SQLITE_PATH: /data/analysis.sqlite
+      AGENT_MANIFESTS_DIR: /app/data/agent-manifests
+      REPLAY_DIR: /app/data/replay
+      # No runtime switch (ADR-006 E4): change mode by restarting (`make demo-replay`).
+      NEXUS_LLM_MODE: ${NEXUS_LLM_MODE:-live}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}          # required in live mode; startup refuses without it
+      # Analysis has its own pinned snapshot (S4b FR-309); OPENAI_MODEL_EXTRACT is not read.
+      OPENAI_MODEL_ANALYSIS: ${OPENAI_MODEL_ANALYSIS:-gpt-5.4-2026-03-05}
+      OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS:-45}
+      OPENAI_MAX_RETRIES: ${OPENAI_MAX_RETRIES:-2}
+      EXTRA_CA_FILE: /run/secrets/extra_ca         # empty file = no extra CA
+    secrets: [extra_ca]
+    volumes:
+      - analysis-state:/data
+      - ../../data/agent-manifests:/app/data/agent-manifests:ro   # oracle-free manifests only
+      # No fixtures: analysis reads committed findings through the Context Service, never evidence.
+      - ../../data/replay/analysis-agent:/app/data/replay/analysis-agent:ro
+    # nexus-context: orchestrator <-> agent <-> Context Service (internal, no egress).
+    # nexus-egress: OpenAI only. Not on nexus-app, so the frontend cannot reach the agent.
+    networks: [nexus-context, nexus-egress]
+    depends_on:
+      context-service: {condition: service_healthy}
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512m}
+
   frontend:
     build:
       context: ../../apps/frontend
@@ -185,3 +232,4 @@ volumes:
   orchestrator-state: {}
   sigint-state: {}
   geoint-state: {}
+  analysis-state: {}

@@ -1,0 +1,177 @@
+{
+  "key_material": {
+    "agent_id": "analysis-agent",
+    "call_ordinal": 0,
+    "normalized_input": {
+      "entities": [
+        {
+          "display_name": "Subject CHARLIE",
+          "id": "ENT-CHARLIE",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject FOXTROT",
+          "id": "ENT-FOXTROT",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "marten-3",
+          "id": "HDL-CHARLIE-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "wren-8",
+          "id": "HDL-FOXTROT-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "Vellmark cell C3-R1",
+          "id": "LOC-GRID-09",
+          "type": "LOCATION"
+        }
+      ],
+      "findings": [
+        {
+          "alias": "F1",
+          "assertions": [
+            {
+              "location": "LOC-GRID-09",
+              "subject": "ENT-CHARLIE",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-03T09:30:00+00:00",
+              "valid_until": "2026-11-03T11:30:00+00:00"
+            },
+            {
+              "location": "LOC-GRID-09",
+              "subject": "ENT-FOXTROT",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-03T10:00:00+00:00",
+              "valid_until": "2026-11-03T11:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.97,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-geo-006"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F1\nENT-CHARLIE and ENT-FOXTROT are co-located in LOC-GRID-09 during overlapping sightings.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F2",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-CHARLIE-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-03T10:15:00+00:00",
+              "valid_until": "2026-11-03T10:19:00+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-CHARLIE-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-04T18:30:00+00:00",
+              "valid_until": "2026-11-04T18:30:01+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-CHARLIE-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-05T07:45:00+00:00",
+              "valid_until": "2026-11-05T07:50:00+00:00"
+            }
+          ],
+          "classification": "DEMO-MID",
+          "confidence": 0.97,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-005"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F2\nHDL-CHARLIE-1 and HDL-FOXTROT-1 show repeated contact on 3 days, with two voice calls and one brief text exchange.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        }
+      ],
+      "missing_sources": [],
+      "objective": "Identify recurring contact and co-location patterns among the fictional subjects in the supplied synthetic metadata, and assess whether any subjects are connected."
+    },
+    "prompt_sha256": "004de79bd7746cf130e5274dd31a0b461baeef3c83c2ecc5c106116e8ffd5b5e",
+    "prompt_version": "analysis-assess@1.0.0",
+    "scenario_id": "over-classified",
+    "schema_version": "analysis-llm-output@1.0.0",
+    "task_type": "assess_findings"
+  },
+  "model_id": "gpt-5.4-2026-03-05",
+  "response": {
+    "conclusions": [
+      {
+        "confidence": 0.97,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F1 reports that Subject CHARLIE and Subject FOXTROT were both present at Vellmark cell C3-R1 during an overlapping window on 2026-11-03.",
+        "supporting_findings": [
+          "F1"
+        ]
+      },
+      {
+        "confidence": 0.97,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F2 reports repeated contact between handle HDL-CHARLIE-1 (marten-3) and handle HDL-FOXTROT-1 (wren-8) across 2026-11-03, 2026-11-04, and 2026-11-05.",
+        "supporting_findings": [
+          "F2"
+        ]
+      },
+      {
+        "confidence": 0.89,
+        "confidence_band": "MODERATE",
+        "kind": "INFERENCE",
+        "limitations": [
+          "The findings do not explicitly link HDL-CHARLIE-1 to ENT-CHARLIE or HDL-FOXTROT-1 to ENT-FOXTROT.",
+          "Only one co-location window is reported."
+        ],
+        "statement": "Subject CHARLIE and Subject FOXTROT are likely connected through both physical co-location and recurring communications activity.",
+        "supporting_findings": [
+          "F1",
+          "F2"
+        ]
+      }
+    ],
+    "contradictions": [],
+    "follow_up_questions": [
+      "Is there evidence explicitly linking HDL-CHARLIE-1 to ENT-CHARLIE and HDL-FOXTROT-1 to ENT-FOXTROT?",
+      "Were Subject CHARLIE and Subject FOXTROT co-located on 2026-11-04 or 2026-11-05 near the reported contact times?",
+      "What type of contact occurred at each F2 time window, and is there any content or directionality metadata?",
+      "Are there additional location findings that provide movement context before or after the 2026-11-03 co-location?"
+    ],
+    "information_gaps": [
+      "The findings do not contain explicit assertions mapping HDL-CHARLIE-1 to ENT-CHARLIE or HDL-FOXTROT-1 to ENT-FOXTROT.",
+      "No findings explain the nature, purpose, or directionality of the reported contact events.",
+      "No findings show whether additional co-locations occurred outside the single reported window on 2026-11-03.",
+      "No findings place either subject before or after the co-location window, so movement context is unknown."
+    ],
+    "proposed_edges": [
+      {
+        "source": "F1",
+        "target": "F2",
+        "type": "CORROBORATES"
+      }
+    ],
+    "summary": "The findings indicate both recurring contact and at least one co-location between Subject CHARLIE and Subject FOXTROT. Taken together, the available synthetic metadata supports an assessed connection between them, though handle-to-person attribution is not explicitly provided in the findings."
+  },
+  "usage": {
+    "input_tokens": 1993,
+    "llm_calls": 1,
+    "output_tokens": 577
+  }
+}

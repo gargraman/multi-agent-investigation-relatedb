@@ -1,8 +1,10 @@
 """Background execution of accepted tasks (spec §8.3, ADR-003).
 
 Each accepted task runs as an asyncio task inside the single worker:
-SUBMITTED → WORKING → ``spec.run`` (pure pipeline) → one ``findings:batch`` submit →
-COMPLETED/FAILED. Nothing here is agent-specific: the :class:`AgentSpec` supplies the pipeline.
+SUBMITTED → WORKING → ``spec.run`` (pure pipeline) → one submit (``findings:batch``, or
+``POST /v1/assessments`` for an outcome carrying an assessment, S4b FR-302) → COMPLETED/FAILED.
+Nothing here is agent-specific: the :class:`AgentSpec` supplies the pipeline, and gets a
+``ContextReader`` bound to the request (S4b FR-301a).
 
 - The agent self-cancels at ``deadline + grace`` (ADR-003 B3) while detecting/calling the LLM,
   never during the commit: a commit that started is not interrupted (§8.3).
@@ -41,7 +43,7 @@ from nexus_shared.llm import LLMProvider, TokenBudget
 log = logging.getLogger(__name__)
 
 
-Phase = Literal["pending", "run", "commit"]  # "run": in spec.run; "commit": in submit_batch
+Phase = Literal["pending", "run", "commit"]  # "run": in spec.run; "commit": in the submit
 
 
 @dataclass
@@ -112,9 +114,12 @@ class TaskRunner:
                 run.task.cancel()
 
     async def drain(self) -> None:
-        """Wait for running tasks (tests)."""
+        """Wait for running tasks (tests). Yields after each gather: awaiting a gather of tasks
+        that are already done does not yield, so their queued done callbacks (which remove them
+        from ``_tasks``) would never run and this loop would spin."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks), return_exceptions=True)
+            await asyncio.sleep(0)
 
     async def stop(self) -> None:
         """Shutdown: cancel in-flight runs. Their rows stay WORKING; the next boot sweeps them."""
@@ -188,6 +193,9 @@ class TaskRunner:
                     fixtures_root=self.fixtures_root,
                     budget=TokenBudget(request.token_budget),
                     tracer=self.tracer,
+                    context=self.context.reader(
+                        request.investigation_id, request.task_id, request.task_grant
+                    ),
                 ),
                 timeout=remaining,
             )
@@ -215,12 +223,18 @@ class TaskRunner:
             code = outcome.error.code if outcome.error else ErrorCode.INTERNAL_ERROR
             await self._finish(row, outcome.status, error=code, summary=outcome.summary, **common)
             return
-        if outcome.batch is None:  # zero candidates: COMPLETED, no submit (FR-031)
+        if outcome.batch is None and outcome.assessment is None:  # zero candidates (FR-031)
             await self._finish(row, AgentTaskStatus.COMPLETED, summary=outcome.summary, **common)
             return
 
         run.phase = "commit"  # from here on, a cancel never interrupts the task
-        result = await self.context.submit_batch(outcome.batch)
+        if outcome.assessment is not None:
+            result = await self.context.submit_assessment(
+                outcome.assessment, grant=request.task_grant
+            )
+        else:
+            assert outcome.batch is not None
+            result = await self.context.submit_batch(outcome.batch)
         if result.cancelled:  # 409 investigation_cancelled: the investigation was fenced
             await self._finish(
                 row,
@@ -240,11 +254,13 @@ class TaskRunner:
             return
         summary = outcome.summary
         if result.already_committed:
-            summary += " An earlier attempt's batch was already committed; reporting its ids."
+            what = "assessment" if outcome.assessment is not None else "batch"
+            summary += f" An earlier attempt's {what} was already committed; reporting its ids."
         await self._finish(
             row,
             AgentTaskStatus.COMPLETED,
             finding_ids=result.finding_ids,
+            assessment_id=result.assessment_id,
             summary=summary,
             **common,
         )
@@ -257,6 +273,7 @@ class TaskRunner:
         error: ErrorCode | None = None,
         summary: str | None = None,
         finding_ids: list[str] | None = None,
+        assessment_id: str | None = None,
         usage: TaskUsage | None = None,
         model_id: str | None = None,
         prompt_version: str | None = None,
@@ -272,6 +289,7 @@ class TaskRunner:
             error_category=CATEGORY_BY_CODE[error].value if error else None,
             summary=summary,
             finding_ids_json=json.dumps(finding_ids or []),
+            assessment_id=assessment_id,
             warnings_json=json.dumps(warnings or []),
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,

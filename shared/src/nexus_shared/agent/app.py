@@ -50,7 +50,7 @@ def build_provider(settings: AgentSettings) -> LLMProvider:
 
     assert settings.openai_api_key is not None  # enforced by settings validation
     return OpenAIProvider(
-        model=settings.openai_model_extract,
+        model=settings.llm_model,
         api_key=settings.openai_api_key,
         timeout_s=settings.openai_timeout_seconds,
         max_retries=settings.openai_max_retries,

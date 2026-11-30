@@ -72,7 +72,8 @@ _FENCE_RE = re.compile(r"<<<|>>>|UNTRUSTED_EVIDENCE|UNTRUSTED-TEXT")
 _URL_RE = re.compile(r"\bhttps?://|\bwww\.", re.IGNORECASE)
 _TOKEN_RE = re.compile(r"NEXUS-")
 _REF_RE = re.compile(
-    r"\bLOC-GRID-\d{2}\b|\bENT-[A-Z0-9-]+\b|\bHDL-[A-Z0-9-]+\b|\bev-[a-z]+-\d{3}\b"
+    r"\bLOC-GRID-\d{2}\b|\bENT-[A-Z0-9-]+\b|\bHDL-[A-Z0-9-]+\b"
+    r"|\bev-[a-z]+-(?:\d{3}|[A-Z]{2,4})\b"
 )
 
 

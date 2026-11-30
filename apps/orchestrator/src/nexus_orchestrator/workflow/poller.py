@@ -1,7 +1,7 @@
 """Per-investigation driver: dispatch, poll, finish (S2 spec FR-003..FR-007; main spec §8.3, §8.7).
 
-One asyncio task per RUNNING investigation (§8.7). It is stateless: every tick re-reads the
-rows, so a restart (resume sweep) just starts a new driver.
+One asyncio task per RUNNING or ANALYZING investigation (§8.7). It is stateless: every tick re-reads
+the rows, so a restart (resume sweep) just starts a new driver.
 
 Each tick, only while this process **holds the leader lock** (ADR-005 D1):
 
@@ -22,8 +22,11 @@ Each tick, only while this process **holds the leader lock** (ADR-005 D1):
    ``status_mapping`` (the only agent↔orchestrator crossing, §8.2). A poll that changes nothing
    writes nothing: no event and no span per poll (F9). An agent ``FAILED(deadline_exceeded)`` at
    attempt 1 is recorded as TIMED_OUT, the same as an orchestrator timeout (FR-121b).
-5. When every task row is terminal, apply the S2 terminal rule (``workflow/terminal.py``) and
-   exit.
+5. While RUNNING: once the specialists are final, advance to the analysis phase (S4b FR-310,
+   ``workflow/analysis.py``): create the one analysis row and go ANALYZING (its first dispatch
+   starts in the same tick), or end PARTIAL(budget_exceeded). The driver carries on through
+   ANALYZING with the same steps 0-4 for the analysis task.
+6. When every task row is terminal, apply the terminal rule (``workflow/terminal.py``) and exit.
 
 Every agent call in 1-4 (the cancel, the ``/readyz`` probe, the submit, the poll) runs as a
 background job, at most one per task (a cancel is tracked apart: the task's re-dispatch waits for
@@ -37,7 +40,8 @@ A **resumed** driver (startup sweep, FR-127) runs its first tick as 3, 4 (that p
 full, not bounded), then 0, 1, 2: what the
 agent finished during the outage is kept, and only a task with no terminal answer is timed out.
 Past the investigation deadline nothing is re-POSTed, nor is a PENDING task past its own deadline.
-After each COMPLETED task the analysis budget is checked and logged only (FR-128, ``budget.py``).
+After each COMPLETED task the analysis budget is checked and logged only (FR-128, ``budget.py``)
+when the analysis agent is not enabled; with it enabled, step 5 enforces the check (FR-314).
 
 Then sleep ``poll_interval_seconds`` ± ``poll_jitter_ratio`` (2 s ± 20 %).
 
@@ -86,6 +90,12 @@ from nexus_orchestrator.state.repository import (
     TaskRecord,
 )
 from nexus_orchestrator.workflow import budget, deadlines, terminal
+from nexus_orchestrator.workflow.analysis import (
+    AnalysisAdvance,
+    advance_to_analysis,
+    analysis_template,
+    ready_for_analysis,
+)
 from nexus_orchestrator.workflow.dispatch import Dispatcher, stored_carrier
 from nexus_orchestrator.workflow.fence import Fence
 from nexus_orchestrator.workflow.transitions import FIRST_ATTEMPT
@@ -93,6 +103,7 @@ from nexus_orchestrator.workflow.transitions import FIRST_ATTEMPT
 log = logging.getLogger(__name__)
 
 POLLED_STATES = frozenset({OrchestratorTaskState.DISPATCHED, OrchestratorTaskState.RUNNING})
+DRIVEN_STATUSES = frozenset({InvestigationStatus.RUNNING, InvestigationStatus.ANALYZING})
 # A tick waits for its agent-call jobs (dispatch, poll, post-timeout cancel, re-dispatch probe)
 # at most this share of the poll interval in total (0.5 s at 2 s). A fast agent answers within
 # the tick; a slow or frozen one costs the other tasks at most that much before its job goes on
@@ -107,6 +118,11 @@ def skipped_agents(manifest: ScenarioManifest | None, tasks: list[TaskRecord]) -
         return []
     have = {t.agent_id for t in tasks}
     return [t.agent for t in manifest.template.tasks if t.agent not in have]
+
+
+def template_agents(manifest: ScenarioManifest | None) -> list[AgentId] | None:
+    """The manifest template's agents in order (the terminal rule's "first missing" order)."""
+    return None if manifest is None else [t.agent for t in manifest.template.tasks]
 
 
 def outcomes_in_template_order(
@@ -243,7 +259,7 @@ class Poller:
             try:
                 if self.is_leader():
                     inv = await self.repo.investigation_record(investigation_id)
-                    if inv is None or inv.status is not InvestigationStatus.RUNNING:
+                    if inv is None or inv.status not in DRIVEN_STATUSES:
                         return
                     if manifest is None:
                         manifest = await self.catalog.get(inv.scenario_id)
@@ -310,6 +326,10 @@ class Poller:
                         await self._await_jobs(
                             investigation_id, await self._start_polls(inv, investigation_id), until
                         )
+                    if inv.status is InvestigationStatus.RUNNING and await self._advance(
+                        inv, manifest, first_sent, until
+                    ):
+                        return
                     if await self._maybe_finish(investigation_id, manifest):
                         return
             except asyncio.CancelledError:
@@ -320,6 +340,38 @@ class Poller:
                 self._waiting_on.pop(investigation_id, None)
             self._phase[investigation_id] = "sleep"
             await self.clock.sleep(self._sleep_seconds())
+
+    async def _advance(
+        self,
+        inv: InvestigationRecord,
+        manifest: ScenarioManifest | None,
+        first_sent: set[tuple[str, int]],
+        until: datetime,
+    ) -> bool:
+        """Step 5 (FR-310). A cheap read decides whether to try; ``advance_to_analysis`` then
+        re-checks everything inside its one write transaction (so a tick that is not ready
+        takes no write lock). STARTED dispatches the new analysis row in this same tick.
+        True when the driver can exit (the investigation ended PARTIAL(budget_exceeded))."""
+        tasks = await self.repo.task_records(inv.id)
+        if not ready_for_analysis(
+            inv, tasks, self.settings, self.clock.now(), analysis_template(self.settings, manifest)
+        ):
+            return False
+        outcome = await advance_to_analysis(
+            self.repo, self.db, self.settings, self.clock, inv.id, manifest
+        )
+        log.info(
+            "analysis phase",
+            extra={"investigation_id": inv.id, "outcome": outcome.value},
+        )
+        if outcome is AnalysisAdvance.BUDGET_SHORT:
+            return True
+        if outcome is AnalysisAdvance.STARTED and manifest is not None:
+            tasks = await self.repo.task_records(inv.id)
+            await self._await_jobs(
+                inv.id, await self._dispatch_pending(inv, tasks, manifest, first_sent), until
+            )
+        return False
 
     async def _dispatch_pending(
         self,
@@ -501,8 +553,11 @@ class Poller:
             await self._check_budget(task.investigation_id)
 
     async def _check_budget(self, investigation_id: str) -> None:
-        """FR-128: after a COMPLETED task, is what is left under the analysis minimum? Analysis is
-        not enabled in S3, so this is only logged; S4 turns it into ``PARTIAL(budget_exceeded)``."""
+        """FR-128: after a COMPLETED task, is what is left under the analysis minimum? With the
+        analysis agent enabled the real check is step 5 (FR-314, ``advance_to_analysis``), which
+        ends the investigation PARTIAL(budget_exceeded); without it (S3) this is only logged."""
+        if AgentId.ANALYSIS in self.settings.nexus_enabled_agents:
+            return
         cap = self.settings.nexus_max_tokens_per_investigation
         record = await self.repo.investigation_record(investigation_id)
         if record is None:
@@ -590,10 +645,22 @@ class Poller:
         template = next((t for t in manifest.template.tasks if t.agent is task.agent_id), None)
         if template is None:
             return
-        reservation = deadlines.attempt2_reservation(
-            template.token_share,
-            self.settings.nexus_max_tokens_per_investigation,
-            task.usage_tokens,
+        analysis = task.agent_id is AgentId.ANALYSIS
+        if analysis:
+            # §8.5: the analysis reservation (cap − spent at creation) minus attempt 1's usage.
+            reservation = task.token_reservation - (task.usage_tokens or 0)
+        else:
+            reservation = deadlines.attempt2_reservation(
+                template.token_share,
+                self.settings.nexus_max_tokens_per_investigation,
+                task.usage_tokens,
+            )
+        # A specialist is re-dispatched while RUNNING, the analysis task while ANALYZING.
+        status = InvestigationStatus.ANALYZING if analysis else InvestigationStatus.RUNNING
+        budget_seconds = (
+            self.settings.analysis_deadline_seconds
+            if analysis
+            else self.settings.task_deadline_seconds
         )
         if reservation <= 0:
             self._note_no_reservation(task, reservation)
@@ -620,7 +687,7 @@ class Poller:
                 )
                 if (
                     fresh_inv is None
-                    or fresh_inv.status is not InvestigationStatus.RUNNING
+                    or fresh_inv.status is not status
                     or fresh is None
                     or fresh.attempt != task.attempt
                     or now >= deadlines.retry_window_end(fresh, inv.deadline, self.settings)
@@ -635,10 +702,8 @@ class Poller:
                     now=now,
                     fields={
                         "attempt": attempt,
-                        "deadline": min(
-                            now + timedelta(seconds=self.settings.task_deadline_seconds),
-                            inv.deadline,
-                        ),
+                        # §8.5: a fresh deadline, so (analysis) a freshly minted grant too
+                        "deadline": min(now + timedelta(seconds=budget_seconds), inv.deadline),
                         "token_reservation": reservation,
                         # attempt 1's outcome must not linger on the attempt-2 row
                         "error_code": None,
@@ -713,6 +778,10 @@ class Poller:
                         self._note_no_reservation(task, task.token_reservation - spent)
                 if applied is not Applied.APPLIED or not to.is_terminal or result is None:
                     return applied
+                if to is OrchestratorTaskState.COMPLETED and result.assessment_id is not None:
+                    await self.repo.set_assessment_id(
+                        tx, task.investigation_id, result.assessment_id, now
+                    )
                 usage = result.usage
                 if usage is not None:
                     await self.repo.add_tokens_used(
@@ -744,19 +813,25 @@ class Poller:
         )
 
     async def _maybe_finish(self, investigation_id: str, manifest: ScenarioManifest | None) -> bool:
-        """Apply the terminal rule if every task is terminal. True when the driver can exit."""
+        """Apply the terminal rule if every task is terminal (from RUNNING or ANALYZING). True
+        when the driver can exit."""
         record = await self.repo.investigation_record(investigation_id)
         if record is None:
             return True
+        analysis_enabled = analysis_template(self.settings, manifest) is not None
         tasks = await self.repo.task_records(investigation_id)
         outcomes = outcomes_in_template_order(
             manifest, tasks, record.deadline, self.clock.now(), self.settings
         )
-        if terminal.decide(outcomes, skipped_agents(manifest, tasks)) is None:
+        skipped = skipped_agents(manifest, tasks)
+        decided = terminal.decide(
+            outcomes, skipped, analysis_enabled=analysis_enabled, template=template_agents(manifest)
+        )
+        if decided is None:
             return False
         async with self.db.transaction() as tx:
             inv = await self.repo.tx_investigation_record(tx, investigation_id)
-            if inv is None or inv.status is not InvestigationStatus.RUNNING:
+            if inv is None or inv.status not in DRIVEN_STATUSES:
                 return True
             fresh = await self.repo.tx_task_records(tx, investigation_id)
             decision = terminal.decide(
@@ -764,16 +839,19 @@ class Poller:
                     manifest, fresh, inv.deadline, self.clock.now(), self.settings
                 ),
                 skipped_agents(manifest, fresh),
+                analysis_enabled=analysis_enabled,
+                template=template_agents(manifest),
             )
             if decision is None:
                 return False
+            reason = decision.reason.value if decision.reason is not None else ""
             with self.tracer.start_as_current_span(
                 "workflow.finish",
                 context=propagate.extract(stored_carrier(inv.trace_context_json)),
                 attributes={
                     "nexus.investigation.id": investigation_id,
                     "nexus.investigation.status": decision.status.value,
-                    "nexus.investigation.reason": decision.reason.value,
+                    "nexus.investigation.reason": reason,
                 },
             ):
                 await self.repo.transition_investigation(
@@ -788,7 +866,7 @@ class Poller:
             extra={
                 "investigation_id": investigation_id,
                 "status": decision.status.value,
-                "reason": decision.reason.value,
+                "reason": reason or None,
             },
         )
         return True

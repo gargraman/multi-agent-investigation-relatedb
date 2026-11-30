@@ -1,7 +1,7 @@
 """Clearance-filtered ``GET /context``, read audit and retrieval receipts (S4a FR-201..206).
 
 Real embedded Relate store per test; the analysis-agent token is injected into the registry
-(it is not in settings OPTIONAL_CALLERS until S4b)."""
+directly (settings require it from S4b, but these tests build the registry themselves)."""
 
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -29,6 +29,7 @@ from .conftest import (
     client_for,
     create_body,
     finding,
+    grant_header,
     make_settings,
     read,
 )
@@ -37,7 +38,11 @@ from .test_findings_batch import _geoint_finding
 INV = "inv_scope"
 ANALYSIS_TOKEN = "a" * 40
 TASK = "tsk_read_one"
-ANALYSIS = {"Authorization": f"Bearer {ANALYSIS_TOKEN}", "X-Nexus-Task-Id": TASK}
+ANALYSIS = {
+    "Authorization": f"Bearer {ANALYSIS_TOKEN}",
+    "X-Nexus-Task-Id": TASK,
+    **grant_header(TASK, INV),
+}
 CONTEXT = f"/v1/investigations/{INV}/context"
 
 
@@ -246,7 +251,8 @@ async def test_analysis_edges_of_hidden_findings_absent(
 async def test_unknown_investigation_is_404_and_writes_no_audit(
     client: httpx.AsyncClient, app: FastAPI, seeded: Seeded
 ) -> None:
-    r = await client.get("/v1/investigations/inv_nope/context", headers=ANALYSIS)
+    headers = {**ANALYSIS, **grant_header(TASK, "inv_nope")}  # a valid grant for inv_nope
+    r = await client.get("/v1/investigations/inv_nope/context", headers=headers)
     assert r.status_code == 404
     assert await _audit_rows(app) == []
 

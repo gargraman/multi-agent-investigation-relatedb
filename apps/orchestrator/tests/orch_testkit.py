@@ -344,6 +344,7 @@ class FakeAgent:
         self.submit_status = submit_status
         self.fail_code = fail_code
         self.usage = usage  # (input, output) tokens reported with a terminal status
+        self.assessment_id: str | None = None  # reported on COMPLETED (an analysis double)
         self.ready = True  # ``GET /readyz``: 200 when True, 503 when False
         self.readyz_hits = 0
         self.reply_attempt: int | None = None  # report this attempt instead of the task's own
@@ -412,6 +413,7 @@ class FakeAgent:
             attempt=self.reply_attempt if self.reply_attempt is not None else task["attempt"],
             llm_mode=self.mode,
             finding_ids=[f"fnd_{suffix}a", f"fnd_{suffix}b"] if status is S.COMPLETED else [],
+            assessment_id=self.assessment_id if status is S.COMPLETED else None,
             usage=(
                 TaskUsage(
                     input_tokens=self.usage[0],

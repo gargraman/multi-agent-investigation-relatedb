@@ -72,6 +72,15 @@ class TaskRequest(ValueModel):
     deadline: UtcDatetime = Field(description="Absolute; agent self-cancels at +5 s (§8.3).")
     contract_version: str = Field(pattern=r"^\d+\.\d+$")
     trace_context: TraceContext
+    missing_sources: list[AgentId] = Field(
+        default_factory=list,
+        description="Specialists that did not complete (analysis task only; S4b).",
+    )
+    task_grant: str | None = Field(
+        default=None,
+        max_length=2048,
+        description="Signed per-task grant for the Context Service (analysis task only; S4b).",
+    )
 
     @model_validator(mode="after")
     def _unique_refs(self) -> TaskRequest:

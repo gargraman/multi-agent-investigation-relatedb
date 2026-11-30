@@ -8,11 +8,17 @@
 #   restart/kill window, shorter than the 45 s deadline, so there is a mid-task moment to break.
 #   The delay never changes replay output, and settings refuse it in live mode.
 #
+# - Analysis is not enabled (S4b final review C1): chaos covers the S3 ACs, whose endings
+#   (PARTIAL(deadline_exceeded), PARTIAL(agent_not_enabled)) assume no analysis step, and the
+#   analysis agent must never make a paid LLM call here. It is also pinned to replay as a second
+#   guard; chaos.sh refuses to run unless both hold.
+#
 # Never layer this over a live-mode stack; it is for local chaos runs only.
 services:
   orchestrator:
     environment:
       NEXUS_TASK_DEADLINE_SECONDS: "45"
+      NEXUS_ENABLED_AGENTS: sigint-agent,geoint-agent
 
   sigint-agent:
     environment:
@@ -23,3 +29,7 @@ services:
     environment:
       NEXUS_LLM_MODE: replay
       NEXUS_REPLAY_LATENCY_MS: "20000"
+
+  analysis-agent:
+    environment:
+      NEXUS_LLM_MODE: replay

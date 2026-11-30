@@ -1,0 +1,34 @@
+{
+  "classification": "DEMO-HIGH",
+  "collector": "restricted-collection-1",
+  "evidence_id": "ev-sig-HI",
+  "records": [
+    {
+      "channel": "VOICE",
+      "duration_s": 420,
+      "from_handle": "kestrel-alt@mesh.example.invalid",
+      "record_id": "ev-sig-HI-r01",
+      "start": "2026-11-02T22:10:00Z",
+      "to_handle": "osprey-9@relay.example.invalid"
+    },
+    {
+      "channel": "DATA",
+      "duration_s": 75,
+      "from_handle": "osprey-9@relay.example.invalid",
+      "record_id": "ev-sig-HI-r02",
+      "start": "2026-11-04T23:05:00Z",
+      "to_handle": "kestrel-alt@mesh.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 360,
+      "from_handle": "kestrel-alt@mesh.example.invalid",
+      "record_id": "ev-sig-HI-r03",
+      "start": "2026-11-06T21:50:00Z",
+      "to_handle": "osprey-9@relay.example.invalid"
+    }
+  ],
+  "schema": "nexus.fixture.sigint.comms/1",
+  "summary": "Synthetic restricted intercept: repeated direct contacts between two fictional handles.",
+  "synthetic": true
+}

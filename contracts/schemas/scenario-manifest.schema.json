@@ -10,6 +10,51 @@
       "title": "AgentId",
       "type": "string"
     },
+    "AnalysisExpectations": {
+      "additionalProperties": false,
+      "description": "What a correct analysis of a scenario must (and must not) do (S4b spec FR-331a).",
+      "properties": {
+        "expected_edges": {
+          "items": {
+            "$ref": "#/$defs/ExpectedEdge"
+          },
+          "title": "Expected Edges",
+          "type": "array"
+        },
+        "forbidden_output_strings": {
+          "description": "Strings that must appear neither in the submission nor in the analysis prompt input. Separate from ``Oracle.forbidden_output_strings`` (specialist output).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Output Strings",
+          "type": "array"
+        },
+        "max_classification_cited": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Classification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "must_cite_about": {
+          "description": "Each entry is an ``about`` set that some cited finding must carry.",
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Must Cite About",
+          "type": "array"
+        }
+      },
+      "title": "AnalysisExpectations",
+      "type": "object"
+    },
     "AssertionType": {
       "description": "Structured agent facts (ADR-007): SIGINT asserts LINKED_TO, GEOINT asserts PLACED_AT.",
       "enum": [
@@ -27,6 +72,16 @@
         "DEMO-HIGH"
       ],
       "title": "Classification",
+      "type": "string"
+    },
+    "EdgeType": {
+      "description": "Finding\u2192finding edges Analysis may propose (\u00a79.3, \u00a712.3).",
+      "enum": [
+        "CORROBORATES",
+        "CONTRADICTS",
+        "DERIVED_FROM"
+      ],
+      "title": "EdgeType",
       "type": "string"
     },
     "EntityType": {
@@ -149,6 +204,38 @@
         "outcome"
       ],
       "title": "ExpectedDenial",
+      "type": "object"
+    },
+    "ExpectedEdge": {
+      "additionalProperties": false,
+      "description": "An edge the analysis must propose, named by the ``about`` sets of its two findings.\n\nBoth lists have set semantics (order-free). CORROBORATES and CONTRADICTS match in either\ndirection; DERIVED_FROM is directional (source = ``about_a``, target = ``about_b``).",
+      "properties": {
+        "about_a": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "About A",
+          "type": "array"
+        },
+        "about_b": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "About B",
+          "type": "array"
+        },
+        "type": {
+          "$ref": "#/$defs/EdgeType"
+        }
+      },
+      "required": [
+        "type",
+        "about_a",
+        "about_b"
+      ],
+      "title": "ExpectedEdge",
       "type": "object"
     },
     "ExpectedFinding": {
@@ -327,6 +414,17 @@
       "additionalProperties": false,
       "description": "Expected results of a scenario run (spec \u00a711.3).",
       "properties": {
+        "analysis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisExpectations"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "canary_strings": {
           "items": {
             "type": "string"

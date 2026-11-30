@@ -1,0 +1,26 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-006",
+  "observations": [
+    {
+      "observation_id": "ev-geo-006-o01",
+      "observed_from": "2026-11-03T09:30:00Z",
+      "observed_until": "2026-11-03T11:30:00Z",
+      "subject": "subject-charlie",
+      "x": 334.6,
+      "y": 142.8
+    },
+    {
+      "observation_id": "ev-geo-006-o02",
+      "observed_from": "2026-11-03T10:00:00Z",
+      "observed_until": "2026-11-03T11:00:00Z",
+      "subject": "subject-foxtrot",
+      "x": 361.2,
+      "y": 171.4
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "mast-07",
+  "summary": "Synthetic sightings: two fictional subjects in the same grid cell.",
+  "synthetic": true
+}

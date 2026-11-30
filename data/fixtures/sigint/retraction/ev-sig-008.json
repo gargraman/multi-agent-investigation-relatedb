@@ -1,0 +1,42 @@
+{
+  "classification": "DEMO-LOW",
+  "collector": "mesh-tap-east",
+  "evidence_id": "ev-sig-008",
+  "records": [
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "toward-76@mesh.example.invalid",
+      "record_id": "ev-sig-008-r01",
+      "start": "2026-11-10T07:42:00Z",
+      "to_handle": "wren-8@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 87,
+      "from_handle": "attack-57@relay.example.invalid",
+      "record_id": "ev-sig-008-r02",
+      "start": "2026-11-10T08:19:00Z",
+      "to_handle": "wren-8@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 232,
+      "from_handle": "tell-25@relay.example.invalid",
+      "record_id": "ev-sig-008-r03",
+      "start": "2026-11-11T19:39:00Z",
+      "to_handle": "factor-64@relay.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "together-85@relay.example.invalid",
+      "record_id": "ev-sig-008-r04",
+      "start": "2026-11-12T17:15:00Z",
+      "to_handle": "attack-57@relay.example.invalid"
+    }
+  ],
+  "schema": "nexus.fixture.sigint.comms/1",
+  "summary": "Synthetic comms metadata batch (4 records).",
+  "synthetic": true
+}

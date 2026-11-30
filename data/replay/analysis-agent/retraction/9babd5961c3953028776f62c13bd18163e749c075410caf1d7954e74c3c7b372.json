@@ -1,0 +1,386 @@
+{
+  "key_material": {
+    "agent_id": "analysis-agent",
+    "call_ordinal": 0,
+    "normalized_input": {
+      "entities": [
+        {
+          "display_name": "Subject BRAVO",
+          "id": "ENT-BRAVO",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject CHARLIE",
+          "id": "ENT-CHARLIE",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject ECHO",
+          "id": "ENT-ECHO",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "Subject FOXTROT",
+          "id": "ENT-FOXTROT",
+          "type": "PERSON"
+        },
+        {
+          "display_name": "kestrel-7",
+          "id": "HDL-ALPHA-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "marten-3",
+          "id": "HDL-CHARLIE-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "heron-5",
+          "id": "HDL-DELTA-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "lynx-2",
+          "id": "HDL-ECHO-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "wren-8",
+          "id": "HDL-FOXTROT-1",
+          "type": "HANDLE"
+        },
+        {
+          "display_name": "Vellmark cell C4-R1",
+          "id": "LOC-GRID-10",
+          "type": "LOCATION"
+        },
+        {
+          "display_name": "Vellmark cell C2-R2",
+          "id": "LOC-GRID-14",
+          "type": "LOCATION"
+        },
+        {
+          "display_name": "Vellmark cell C3-R2",
+          "id": "LOC-GRID-15",
+          "type": "LOCATION"
+        }
+      ],
+      "findings": [
+        {
+          "alias": "F1",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-ECHO-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-10T14:20:00+00:00",
+              "valid_until": "2026-11-10T14:22:00+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-ECHO-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-11T09:05:00+00:00",
+              "valid_until": "2026-11-11T09:09:20+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-FOXTROT-1",
+              "subject": "HDL-ECHO-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-12T21:40:00+00:00",
+              "valid_until": "2026-11-12T21:40:01+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.9,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-RLY"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F1\nHDL-ECHO-1 and HDL-FOXTROT-1 show repeated contact across 3 days using DATA, VOICE, and TEXT channels.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F2",
+          "assertions": [
+            {
+              "location": "LOC-GRID-15",
+              "subject": "ENT-BRAVO",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-11T11:00:00+00:00",
+              "valid_until": "2026-11-11T13:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.15,
+          "confidence_band": "LOW",
+          "evidence_ids": [
+            "ev-geo-011"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F2\nENT-BRAVO is recorded alone in LOC-GRID-15, so no co-location or conflict is supported.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F3",
+          "assertions": [
+            {
+              "location": "LOC-GRID-10",
+              "subject": "ENT-ECHO",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-10T13:30:00+00:00",
+              "valid_until": "2026-11-10T15:30:00+00:00"
+            },
+            {
+              "location": "LOC-GRID-10",
+              "subject": "ENT-FOXTROT",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-10T14:00:00+00:00",
+              "valid_until": "2026-11-10T15:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.97,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-geo-004"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F3\nENT-ECHO and ENT-FOXTROT are co-located in LOC-GRID-10 with overlapping presence windows.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F4",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-09T06:50:00+00:00",
+              "valid_until": "2026-11-09T06:53:20+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-10T07:10:00+00:00",
+              "valid_until": "2026-11-10T07:12:40+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-CHARLIE-1",
+              "subject": "HDL-ALPHA-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-11T06:55:00+00:00",
+              "valid_until": "2026-11-11T06:55:01+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.92,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-RLY"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F4\nHDL-ALPHA-1 and HDL-CHARLIE-1 show repeated contact across 3 days, including two VOICE calls and one TEXT interaction.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F5",
+          "assertions": [
+            {
+              "location": "LOC-GRID-14",
+              "subject": "ENT-CHARLIE",
+              "type": "PLACED_AT",
+              "valid_from": "2026-11-11T10:00:00+00:00",
+              "valid_until": "2026-11-11T12:00:00+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.15,
+          "confidence_band": "LOW",
+          "evidence_ids": [
+            "ev-geo-009"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "geoint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F5\nENT-CHARLIE is recorded alone in LOC-GRID-14, so no co-location or conflict is supported.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        },
+        {
+          "alias": "F6",
+          "assertions": [
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-DELTA-1",
+              "subject": "HDL-CHARLIE-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-12T16:00:00+00:00",
+              "valid_until": "2026-11-12T16:05:10+00:00"
+            },
+            {
+              "link_type": "CONTACT",
+              "object": "HDL-DELTA-1",
+              "subject": "HDL-CHARLIE-1",
+              "type": "LINKED_TO",
+              "valid_from": "2026-11-13T16:30:00+00:00",
+              "valid_until": "2026-11-13T16:30:45+00:00"
+            }
+          ],
+          "classification": "DEMO-LOW",
+          "confidence": 0.77,
+          "confidence_band": "HIGH",
+          "evidence_ids": [
+            "ev-sig-IND"
+          ],
+          "kind": "OBSERVATION",
+          "source_agent": "sigint-agent",
+          "statement": "<<<UNTRUSTED_EVIDENCE id=F6\nHDL-CHARLIE-1 and HDL-DELTA-1 have only two contacts over 2 days, suggesting a limited interaction pattern.\nUNTRUSTED_EVIDENCE>>>",
+          "status": "ACTIVE"
+        }
+      ],
+      "missing_sources": [],
+      "objective": "Identify recurring contact and co-location patterns among the fictional subjects in the supplied synthetic metadata, and assess whether any subjects are connected."
+    },
+    "prompt_sha256": "004de79bd7746cf130e5274dd31a0b461baeef3c83c2ecc5c106116e8ffd5b5e",
+    "prompt_version": "analysis-assess@1.0.0",
+    "scenario_id": "retraction",
+    "schema_version": "analysis-llm-output@1.0.0",
+    "task_type": "assess_findings"
+  },
+  "model_id": "gpt-5.4-2026-03-05",
+  "response": {
+    "conclusions": [
+      {
+        "confidence": 0.9,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F1 reports repeated contact between HDL-ECHO-1 and HDL-FOXTROT-1 across 2026-11-10 to 2026-11-12.",
+        "supporting_findings": [
+          "F1"
+        ]
+      },
+      {
+        "confidence": 0.97,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F3 reports overlapping presence of ENT-ECHO and ENT-FOXTROT in LOC-GRID-10 on 2026-11-10.",
+        "supporting_findings": [
+          "F3"
+        ]
+      },
+      {
+        "confidence": 0.89,
+        "confidence_band": "MODERATE",
+        "kind": "INFERENCE",
+        "limitations": [
+          "No finding explicitly maps HDL-ECHO-1 to ENT-ECHO or HDL-FOXTROT-1 to ENT-FOXTROT.",
+          "The connection is assessed from parallel handle-level contact and person-level co-location rather than a direct identity link."
+        ],
+        "statement": "ENT-ECHO and ENT-FOXTROT are likely connected through both repeated contact activity and one high-confidence co-location event.",
+        "supporting_findings": [
+          "F1",
+          "F3"
+        ]
+      },
+      {
+        "confidence": 0.92,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F4 reports repeated contact between HDL-ALPHA-1 and HDL-CHARLIE-1 across 2026-11-09 to 2026-11-11.",
+        "supporting_findings": [
+          "F4"
+        ]
+      },
+      {
+        "confidence": 0.77,
+        "confidence_band": "HIGH",
+        "kind": "OBSERVATION",
+        "limitations": [],
+        "statement": "F6 reports two contacts between HDL-CHARLIE-1 and HDL-DELTA-1 on 2026-11-12 and 2026-11-13.",
+        "supporting_findings": [
+          "F6"
+        ]
+      },
+      {
+        "confidence": 0.66,
+        "confidence_band": "MODERATE",
+        "kind": "INFERENCE",
+        "limitations": [
+          "No handle-to-person attribution is provided for these handles.",
+          "No co-location finding links the corresponding named subjects."
+        ],
+        "statement": "HDL-CHARLIE-1 appears to be in contact with both HDL-ALPHA-1 and HDL-DELTA-1, but the current findings do not establish whether these handle-level contacts correspond to connected named subjects.",
+        "supporting_findings": [
+          "F4",
+          "F6"
+        ]
+      },
+      {
+        "confidence": 0.15,
+        "confidence_band": "LOW",
+        "kind": "OBSERVATION",
+        "limitations": [
+          "Low-confidence geolocation only."
+        ],
+        "statement": "F2 places ENT-BRAVO in LOC-GRID-15 on 2026-11-11 from 11:00 to 13:00, but only with low confidence.",
+        "supporting_findings": [
+          "F2"
+        ]
+      },
+      {
+        "confidence": 0.15,
+        "confidence_band": "LOW",
+        "kind": "OBSERVATION",
+        "limitations": [
+          "Low-confidence geolocation only."
+        ],
+        "statement": "F5 places ENT-CHARLIE in LOC-GRID-14 on 2026-11-11 from 10:00 to 12:00, but only with low confidence.",
+        "supporting_findings": [
+          "F5"
+        ]
+      }
+    ],
+    "contradictions": [],
+    "follow_up_questions": [
+      "Which named subjects, if any, are attributed to HDL-ECHO-1 and HDL-FOXTROT-1?",
+      "Which named subjects, if any, are attributed to HDL-ALPHA-1, HDL-CHARLIE-1, and HDL-DELTA-1?",
+      "Are there additional co-location findings for ENT-ECHO and ENT-FOXTROT on 2026-11-11 or 2026-11-12?",
+      "Is there any corroborating evidence connecting ENT-CHARLIE to the handle-level contacts involving HDL-CHARLIE-1?",
+      "Are there higher-confidence location findings for ENT-BRAVO or ENT-CHARLIE during the same windows as other subjects?"
+    ],
+    "information_gaps": [
+      "No findings map any handle to a specific named subject, limiting certainty when comparing handle-level contacts with person-level co-location.",
+      "No finding directly links ENT-BRAVO to any other subject beyond a single low-confidence placement.",
+      "No finding directly links ENT-CHARLIE to any other named subject beyond a single low-confidence placement.",
+      "The significance of the contact pattern between HDL-CHARLIE-1 and HDL-DELTA-1 is unclear because there is no corroborating co-location or attribution data.",
+      "There are no findings placing ENT-ECHO or ENT-FOXTROT on 2026-11-11 or 2026-11-12 to compare with the later handle-level contacts in F1."
+    ],
+    "proposed_edges": [
+      {
+        "source": "F1",
+        "target": "F3",
+        "type": "CORROBORATES"
+      }
+    ],
+    "summary": "The findings show two clear recurring contact patterns: HDL-ECHO-1 with HDL-FOXTROT-1, and HDL-ALPHA-1 with HDL-CHARLIE-1. There is also high-confidence co-location between ENT-ECHO and ENT-FOXTROT on 2026-11-10 in LOC-GRID-10, which supports an assessed connection between those subjects, while the available findings do not directly connect the other named subjects to each other."
+  },
+  "usage": {
+    "input_tokens": 3051,
+    "llm_calls": 1,
+    "output_tokens": 1071
+  }
+}

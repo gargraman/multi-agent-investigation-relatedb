@@ -203,6 +203,7 @@
       "items": {
         "$ref": "#/$defs/ProposedEdge"
       },
+      "maxItems": 50,
       "title": "Proposed Edges",
       "type": "array"
     },

@@ -11,7 +11,14 @@ from nexus_contracts.common import Classification
 from nexus_shared.security import TokenRegistry
 from nexus_shared.testing import InMemorySpanExporter
 
-from .conftest import GEOINT_TOKEN, ORCH_TOKEN, SIGINT_TOKEN, client_for, make_settings
+from .conftest import (
+    GEOINT_TOKEN,
+    ORCH_TOKEN,
+    SIGINT_TOKEN,
+    client_for,
+    grant_header,
+    make_settings,
+)
 
 ANALYSIS_TOKEN = "a" * 40
 
@@ -117,6 +124,7 @@ async def test_analysis_can_read_context_now(tmp_path: Path) -> None:
             headers={
                 "Authorization": f"Bearer {ANALYSIS_TOKEN}",
                 "X-Nexus-Task-Id": "tsk_one",
+                **grant_header("tsk_one", "inv_none"),
             },
         )
     assert r.status_code in (200, 404)

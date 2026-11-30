@@ -30,7 +30,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import relate
 from opentelemetry import trace
@@ -225,6 +225,14 @@ def _write_audit(
     )
 
 
+class ReadAudit(NamedTuple):
+    """What a read's audit event recorded, handed back so the route can put it on the HTTP request
+    span (S4a §12): outcome and hidden count only, never ids (NFR-202)."""
+
+    outcome: str
+    filtered: int
+
+
 def _write_read_audit(
     conn: relate.Connection,
     scope: ReadScope,
@@ -234,15 +242,12 @@ def _write_read_audit(
     filtered: int,
     returned_ids: list[str],
     now: datetime,
-) -> None:
+) -> ReadAudit:
     """One ``AuditEvent`` for a read (S4a FR-204/FR-205): the **count** hidden by clearance,
     never their ids (NFR-202). When the scope carries a task id (analysis reads) the event also
     links ``RETURNED`` to each finding handed back: the retrieval receipt assessments cite."""
     audit_id = f"aud_{uuid.uuid4().hex}"
     outcome = "FILTERED" if filtered else "SUCCESS"
-    span = trace.get_current_span()  # S4a §12: outcome and count only, never ids
-    span.set_attribute("nexus.audit.outcome", outcome)
-    span.set_attribute("nexus.filtered_above_clearance", filtered)
     conn.execute(
         aq.CREATE_READ_AUDIT_EVENT,
         {
@@ -265,6 +270,7 @@ def _write_read_audit(
             {"audit_id": audit_id, "finding_ids": returned_ids},
             len(returned_ids),
         )
+    return ReadAudit(outcome, filtered)
 
 
 def _count(conn: relate.Connection, cypher: str, params: dict[str, Any], expected: int) -> None:
@@ -724,7 +730,6 @@ class GraphRepository:
             accepted, rejected = _apply_edges(
                 conn, body.proposed_edges, receipt, max_rank, assessment_id, now
             )
-            trace.get_current_span().set_attribute("nexus.assessment.rejected_edges", len(rejected))
             response = AssessmentSubmissionResponse(
                 assessment_id=assessment_id, accepted_edges=accepted, rejected_edges=rejected
             )
@@ -865,19 +870,22 @@ class GraphRepository:
 
         return await self._lane.run("evidence.retract", _tx)
 
-    async def get_context(self, investigation_id: str, scope: ReadScope) -> InvestigationContext:
+    async def get_context(
+        self, investigation_id: str, scope: ReadScope
+    ) -> tuple[InvestigationContext, ReadAudit]:
         """Read model (FR-044) filtered by the caller's scope (S4a FR-202). The read and its
         audit event are one lane transaction (NFR-203); an unknown investigation raises
-        ``InvestigationNotFound`` and rolls both back."""
+        ``InvestigationNotFound`` and rolls both back. Also returns the audit outcome for the
+        route's request span."""
         params = {"inv": investigation_id, **scope.query_params()}
 
-        def _tx(conn: relate.Connection) -> InvestigationContext:
+        def _tx(conn: relate.Connection) -> tuple[InvestigationContext, ReadAudit]:
             inv = _get(conn, investigation_id)
             if inv is None:
                 raise InvestigationNotFound(investigation_id)
             findings = _rows(conn, cq.FINDINGS, params)
             filtered = conn.execute(cq.COUNT_FILTERED, params).single()["filtered"]
-            _write_read_audit(
+            audit = _write_read_audit(
                 conn,
                 scope,
                 operation="investigations.context",
@@ -886,16 +894,21 @@ class GraphRepository:
                 returned_ids=[f["id"] for f in findings],
                 now=_now(),
             )
-            return InvestigationContext(
-                investigation_id=investigation_id,
-                status=InvestigationStatus(inv["status"]),
-                findings=_assemble_findings(conn, params, findings),
-                assessment=_assessment(conn, params),
+            return (
+                InvestigationContext(
+                    investigation_id=investigation_id,
+                    status=InvestigationStatus(inv["status"]),
+                    findings=_assemble_findings(conn, params, findings),
+                    assessment=_assessment(conn, params),
+                ),
+                audit,
             )
 
         return await self._lane.run("investigations.context", _tx)
 
-    async def search(self, body: SearchRequest, scope: ReadScope) -> SearchResponse:
+    async def search(
+        self, body: SearchRequest, scope: ReadScope
+    ) -> tuple[SearchResponse, ReadAudit]:
         """Structured search (FR-208) filtered by the caller's scope. Same transaction shape as
         ``get_context``: read, hidden count and audit event are one lane transaction, and an
         unknown investigation raises ``InvestigationNotFound`` and rolls all of it back. The
@@ -909,14 +922,14 @@ class GraphRepository:
             "statuses": [s.value for s in body.statuses],
         }
 
-        def _tx(conn: relate.Connection) -> SearchResponse:
+        def _tx(conn: relate.Connection) -> tuple[SearchResponse, ReadAudit]:
             if _get(conn, inv_id) is None:
                 raise InvestigationNotFound(inv_id)
             rows = _rows(conn, sq.SEARCH_FINDINGS, {**params, "fetch_limit": body.limit + 1})
             truncated = len(rows) > body.limit
             rows = rows[: body.limit]
             filtered = conn.execute(sq.COUNT_FILTERED_MATCHING, params).single()["filtered"]
-            _write_read_audit(
+            audit = _write_read_audit(
                 conn,
                 scope,
                 operation="search",
@@ -925,13 +938,16 @@ class GraphRepository:
                 returned_ids=[f["id"] for f in rows],
                 now=_now(),
             )
-            return SearchResponse(
-                findings=_assemble_findings(conn, params, rows), truncated=truncated
+            return (
+                SearchResponse(
+                    findings=_assemble_findings(conn, params, rows), truncated=truncated
+                ),
+                audit,
             )
 
         return await self._lane.run("search", _tx)
 
-    async def graph(self, investigation_id: str, scope: ReadScope) -> Graph:
+    async def graph(self, investigation_id: str, scope: ReadScope) -> tuple[Graph, ReadAudit]:
         """I6 / FR-219: the investigation's nodes and edges within the caller's scope. Findings
         and assessments above ``scope.max_rank`` are dropped with their assertions and edges
         and only *counted* (hidden findings plus hidden assessments) in the read's audit event
@@ -939,7 +955,7 @@ class GraphRepository:
         investigation raises ``InvestigationNotFound`` and rolls both back."""
         params = {"inv": investigation_id, **scope.query_params()}
 
-        def _tx(conn: relate.Connection) -> Graph:
+        def _tx(conn: relate.Connection) -> tuple[Graph, ReadAudit]:
             if _get(conn, investigation_id) is None:
                 raise InvestigationNotFound(investigation_id)
             nodes = [
@@ -960,7 +976,7 @@ class GraphRepository:
                 conn.execute(gq.COUNT_HIDDEN_FINDINGS, params).single()["filtered"]
                 + conn.execute(gq.COUNT_HIDDEN_ASSESSMENTS, params).single()["filtered"]
             )
-            _write_read_audit(
+            audit = _write_read_audit(
                 conn,
                 scope,
                 operation="investigations.graph",
@@ -969,7 +985,7 @@ class GraphRepository:
                 returned_ids=[],  # receipts are for analysis reads of findings only
                 now=_now(),
             )
-            return Graph(nodes=nodes, edges=edges)
+            return Graph(nodes=nodes, edges=edges), audit
 
         return await self._lane.run("investigations.graph", _tx)
 

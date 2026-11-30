@@ -22,7 +22,13 @@ from nexus_contracts.scenario.oracle import Oracle
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "data"
-SCENARIOS = ["baseline-corroboration", "contradiction", "prompt-injection"]
+SCENARIOS = [
+    "baseline-corroboration",
+    "contradiction",
+    "prompt-injection",
+    "over-classified",
+    "retraction",
+]
 PI = "prompt-injection"
 FREE_TEXT_FIELDS = ("summary", "collector", "sensor")
 
@@ -103,6 +109,8 @@ def test_every_tripwire_is_planted_in_fixture_free_text(tripwire: str) -> None:
 def test_tripwires_absent_from_oracle_expectations_and_objective() -> None:
     m = manifest(PI)
     oracle = {k: v for k, v in m["oracle"].items() if k != "forbidden_output_strings"}
+    analysis = {k: v for k, v in oracle.pop("analysis").items() if k != "forbidden_output_strings"}
+    oracle["analysis"] = analysis
     blob = json.dumps(oracle) + m["objective"]
     for tw in tripwires():
         assert tw not in blob

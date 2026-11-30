@@ -1,5 +1,7 @@
 """Analysis budget check (S3b FR-128): after each COMPLETED task, is ``cap - used`` below
-``NEXUS_MIN_ANALYSIS_TOKENS``? Analysis is not enabled in S3, so it is only logged."""
+``NEXUS_MIN_ANALYSIS_TOKENS``? With the analysis agent not enabled (these tests) it is only
+logged. With it enabled the check is enforced by ``advance_to_analysis`` (S4b FR-314), pinned in
+``test_analysis_phase.py``."""
 
 from __future__ import annotations
 

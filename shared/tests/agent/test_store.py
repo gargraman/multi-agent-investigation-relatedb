@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 
+import aiosqlite
 import pytest
 
 from nexus_contracts.a2a.task import AgentTaskStatus
 from nexus_contracts.common import AgentId, LlmMode
-from nexus_shared.agent.store import SubmitDecision, TaskStore, request_hash
+from nexus_shared.agent.store import SCHEMA, SubmitDecision, TaskStore, request_hash
 
 from .conftest import make_request
 
@@ -113,3 +114,38 @@ async def test_supersede_cancels_only_lower_non_terminal_attempts(tmp_path: Path
     assert (await store.get("tsk_test1", 2)).status is AgentTaskStatus.SUBMITTED
     assert await store.supersede_lower_attempts("tsk_test1", 2) == []  # terminal rows untouched
     await store.close()
+
+
+async def test_open_adds_assessment_id_to_a_pre_s4b_table(tmp_path: Path) -> None:
+    """A store file created before S4b (no ``assessment_id`` column) is migrated on open, so a
+    terminal update and the A2A result work on a long-lived volume."""
+    old_ddl = SCHEMA.replace("  assessment_id      TEXT,\n", "")
+    assert old_ddl != SCHEMA
+    path = tmp_path / "old.sqlite"
+    async with aiosqlite.connect(path) as conn:
+        await conn.executescript(old_ddl)
+        async with conn.execute("PRAGMA table_info(agent_tasks)") as cur:
+            assert "assessment_id" not in {r[1] for r in await cur.fetchall()}
+
+    store = TaskStore(path, AgentId.SIGINT)
+    await store.open()
+    try:
+        _, row = await store.submit(make_request(), llm_mode=LlmMode.REPLAY)
+        done = await store.update(
+            "tsk_test1",
+            1,
+            row.version,
+            status=AgentTaskStatus.COMPLETED.value,
+            assessment_id="asm_01OLD",
+            completed_at="2026-11-29T00:00:00Z",
+        )
+        assert done is not None and done.to_result().assessment_id == "asm_01OLD"
+    finally:
+        await store.close()
+
+    store = TaskStore(path, AgentId.SIGINT)  # reopening is idempotent
+    await store.open()
+    try:
+        assert (await store.latest("tsk_test1")).to_result().assessment_id == "asm_01OLD"
+    finally:
+        await store.close()

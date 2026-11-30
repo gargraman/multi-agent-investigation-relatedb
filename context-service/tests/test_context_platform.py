@@ -176,13 +176,20 @@ def test_durability_full_is_accepted(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_token_registry_requires_every_accepted_caller() -> None:
-    # Orchestrator, sigint-agent and geoint-agent are all required (FR-045, S3 FR-130).
+    # Orchestrator, sigint-agent, geoint-agent and analysis-agent are all required (FR-045,
+    # S3 FR-130, S4b).
     full = {
         "NEXUS_TOKEN_ORCHESTRATOR": "o" * 40,
         "NEXUS_TOKEN_SIGINT_AGENT": "s" * 40,
         "NEXUS_TOKEN_GEOINT_AGENT": "g" * 40,
+        "NEXUS_TOKEN_ANALYSIS_AGENT": "a" * 40,
     }
-    assert set(load_token_registry(full).tokens) == {"orchestrator", "sigint-agent", "geoint-agent"}
+    assert set(load_token_registry(full).tokens) == {
+        "orchestrator",
+        "sigint-agent",
+        "geoint-agent",
+        "analysis-agent",
+    }
     for missing in full:
         with pytest.raises(ValueError, match=missing):
             load_token_registry({k: v for k, v in full.items() if k != missing})

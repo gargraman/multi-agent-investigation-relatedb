@@ -1,10 +1,10 @@
 """``POST /v1/assessments``: write, idempotency, receipt-based citation check, retraction race
 (S4a FR-207, FR-209..212, FR-211a, AC7-s, Trust-a, Review Focus 1-2).
 
-Real embedded Relate store per test. The analysis-agent token is injected into the registry (it is
-not in settings OPTIONAL_CALLERS until S4b)."""
+Real embedded Relate store per test. The analysis-agent token is injected into the registry
+directly (settings require it from S4b, but these tests build the registry themselves)."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +32,7 @@ from .conftest import (
     client_for,
     create_body,
     finding,
+    grant_header,
     make_settings,
     read,
 )
@@ -44,11 +45,21 @@ TASK = "tsk_analysis_one"
 URL = "/v1/assessments"
 
 
-def analysis(task: str = TASK) -> dict[str, str]:
-    return {"Authorization": f"Bearer {ANALYSIS_TOKEN}", "X-Nexus-Task-Id": task}
+def analysis(task: str = TASK, inv: str = INV) -> dict[str, str]:
+    """Analysis read headers: bearer, task id and a valid grant for ``task`` in ``inv``."""
+    return {
+        "Authorization": f"Bearer {ANALYSIS_TOKEN}",
+        "X-Nexus-Task-Id": task,
+        **grant_header(task, inv),
+    }
 
 
-ANALYSIS_POST = {"Authorization": f"Bearer {ANALYSIS_TOKEN}"}
+ANALYSIS_POST = {"Authorization": f"Bearer {ANALYSIS_TOKEN}"}  # bearer only: no grant
+
+
+def analysis_post(body: Mapping[str, Any]) -> dict[str, str]:
+    """Submit headers with a valid grant for the body's task and investigation (S4b FR-351)."""
+    return {**ANALYSIS_POST, **grant_header(body["task_id"], body["investigation_id"])}
 
 
 @dataclass
@@ -87,6 +98,15 @@ async def _post_ok(client: httpx.AsyncClient, url: str, body: Any, headers: dict
     return r.json()
 
 
+async def post_assessment(client: httpx.AsyncClient, body: dict[str, Any]) -> httpx.Response:
+    """``POST /v1/assessments`` as the analysis agent, with the task's grant."""
+    return await client.post(URL, json=body, headers=analysis_post(body))
+
+
+async def post_assessment_ok(client: httpx.AsyncClient, body: dict[str, Any]) -> Any:
+    return await _post_ok(client, URL, body, analysis_post(body))
+
+
 @pytest.fixture
 async def seeded(client: httpx.AsyncClient) -> Seeded:
     for inv in (INV, INV_B):
@@ -113,7 +133,7 @@ async def seeded(client: httpx.AsyncClient) -> Seeded:
 
 async def retrieve(client: httpx.AsyncClient, inv: str = INV, task: str = TASK) -> set[str]:
     """An analysis read: writes the receipt (RETURNED edges) keyed on ``task``."""
-    r = await client.get(f"/v1/investigations/{inv}/context", headers=analysis(task))
+    r = await client.get(f"/v1/investigations/{inv}/context", headers=analysis(task, inv))
     assert r.status_code == 200, r.text
     return {f["id"] for f in r.json()["findings"]}
 
@@ -201,7 +221,7 @@ async def test_assessment_commits_with_uses_finding(
     """AC7-s part 2."""
     assert await retrieve(client) == {seeded.low, seeded.f1, seeded.f2}
     body = assessment_body([seeded.f1, seeded.low], contradiction=[seeded.f1, seeded.f2])
-    r = await client.post(URL, json=body, headers=ANALYSIS_POST)
+    r = await post_assessment(client, body)
     assert r.status_code == 201, r.text
     resp = AssessmentSubmissionResponse.model_validate(r.json())
     assert resp.assessment_id.startswith("asm_")
@@ -243,7 +263,7 @@ async def test_citing_unretrieved_finding_rejected(
     await retrieve(client)
     geo = batch_body(INV, task_id="tsk_geo3", findings=[_geoint_finding("ENT-BRAVO")])
     [f3] = (await _post_ok(client, "/v1/findings:batch", geo, GEOINT))["finding_ids"]
-    r = await client.post(URL, json=assessment_body([seeded.f1, f3]), headers=ANALYSIS_POST)
+    r = await post_assessment(client, assessment_body([seeded.f1, f3]))
     assert r.status_code == 422, r.text
     assert ProblemDetails.model_validate(r.json()).code == "unknown_finding_reference"
     assert f3 not in r.text and seeded.f1 not in r.text
@@ -272,7 +292,7 @@ async def test_citing_hidden_or_foreign_same_error(
     await retrieve(client)
     bodies = []
     for fid in (seeded.high, seeded.foreign, "fnd_doesnotexist"):
-        r = await client.post(URL, json=assessment_body([seeded.f1, fid]), headers=ANALYSIS_POST)
+        r = await post_assessment(client, assessment_body([seeded.f1, fid]))
         assert r.status_code == 422, r.text
         assert fid not in r.text
         bodies.append(r.json())
@@ -289,9 +309,7 @@ async def test_retrieved_then_reclassified_above_clearance_rejected(
     await retrieve(client)
     geo = batch_body(INV, task_id="tsk_geo3", findings=[_geoint_finding("ENT-BRAVO")])
     [unretrieved] = (await _post_ok(client, "/v1/findings:batch", geo, GEOINT))["finding_ids"]
-    r = await client.post(
-        URL, json=assessment_body([seeded.f1, unretrieved]), headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, assessment_body([seeded.f1, unretrieved]))
     assert r.status_code == 422, r.text
     not_retrieved_body = r.json()
     await read(app, "MATCH (e:AuditEvent {operation:'assessments.create'}) DETACH DELETE e")
@@ -302,7 +320,7 @@ async def test_retrieved_then_reclassified_above_clearance_rejected(
             "MATCH (f:Finding {id:$id}) SET f.classification_rank = 3", {"id": seeded.f2}
         ),
     )
-    r = await client.post(URL, json=assessment_body([seeded.f1, seeded.f2]), headers=ANALYSIS_POST)
+    r = await post_assessment(client, assessment_body([seeded.f1, seeded.f2]))
     assert r.status_code == 422, r.text
     assert r.json() == not_retrieved_body
     assert r.json()["code"] == "unknown_finding_reference"
@@ -329,9 +347,7 @@ async def test_cross_investigation_receipt_does_not_count(
     """Review Focus 2: the same task retrieved INV_B's finding; citing it in INV is rejected."""
     await retrieve(client, INV)
     assert seeded.foreign in await retrieve(client, INV_B)
-    r = await client.post(
-        URL, json=assessment_body([seeded.f1, seeded.foreign]), headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, assessment_body([seeded.f1, seeded.foreign]))
     assert r.status_code == 422, r.text
     assert r.json()["code"] == "unknown_finding_reference"
     assert (await _counts(app))["assessments"] == 0
@@ -341,18 +357,16 @@ async def test_same_body_replays_200_different_body_409(
     client: httpx.AsyncClient, app: FastAPI, seeded: Seeded
 ) -> None:
     await retrieve(client)
-    first = await _post_ok(client, URL, assessment_body([seeded.f1]), ANALYSIS_POST)
+    first = await post_assessment_ok(client, assessment_body([seeded.f1]))
     snapshot = await _counts(app)
     assert snapshot == {"assessments": 1, "submissions": 1, "audits": 1}
 
-    r = await client.post(URL, json=assessment_body([seeded.f1], attempt=2), headers=ANALYSIS_POST)
+    r = await post_assessment(client, assessment_body([seeded.f1], attempt=2))
     assert r.status_code == 200, r.text
     assert r.json() == first
     assert await _counts(app) == snapshot
 
-    r = await client.post(
-        URL, json=assessment_body([seeded.f1], summary="Changed."), headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, assessment_body([seeded.f1], summary="Changed."))
     assert r.status_code == 409, r.text
     problem = r.json()
     assert problem["code"] == "already_committed"
@@ -366,10 +380,10 @@ async def test_replay_after_retraction_returns_original(
     """Review Focus 1: idempotency is checked before citations."""
     await retrieve(client)
     body = assessment_body([seeded.f1, seeded.f2])
-    first = await _post_ok(client, URL, body, ANALYSIS_POST)
+    first = await post_assessment_ok(client, body)
     await _set_finding_status(app, seeded.f1, "NEEDS_REVIEW")
     snapshot = await _counts(app)
-    r = await client.post(URL, json=body, headers=ANALYSIS_POST)
+    r = await post_assessment(client, body)
     assert r.status_code == 200, r.text
     assert r.json() == first
     assert await _counts(app) == snapshot
@@ -381,9 +395,7 @@ async def test_replay_after_retraction_returns_original(
             "MATCH (f:Finding {id:$id}) SET f.classification_rank = 3", {"id": seeded.f2}
         ),
     )
-    r = await client.post(
-        URL, json=assessment_body([seeded.f1, seeded.f2], attempt=2), headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, assessment_body([seeded.f1, seeded.f2], attempt=2))
     assert r.status_code == 200, r.text
     assert r.json() == first
     assert await _counts(app) == snapshot
@@ -395,7 +407,7 @@ async def test_retraction_race_writes_needs_review(
     """Trust-a part 2 / FR-211a."""
     await retrieve(client)
     await _set_finding_status(app, seeded.f1, "NEEDS_REVIEW")
-    resp = await _post_ok(client, URL, assessment_body([seeded.f1, seeded.f2]), ANALYSIS_POST)
+    resp = await post_assessment_ok(client, assessment_body([seeded.f1, seeded.f2]))
     [row] = await read(
         app,
         "MATCH (a:Assessment {id:$id}) RETURN a.status AS status",
@@ -408,7 +420,7 @@ async def test_receipt_spans_attempts(
     client: httpx.AsyncClient, app: FastAPI, seeded: Seeded
 ) -> None:
     await retrieve(client)  # retrieval made during attempt 1 of the task
-    await _post_ok(client, URL, assessment_body([seeded.f1], attempt=2), ANALYSIS_POST)
+    await post_assessment_ok(client, assessment_body([seeded.f1], attempt=2))
 
 
 async def test_closed_investigation_409(
@@ -419,7 +431,7 @@ async def test_closed_investigation_409(
         f"/v1/investigations/{INV}/close", json={"status": "CANCELLED"}, headers=ORCH
     )
     assert r.status_code == 200
-    r = await client.post(URL, json=assessment_body([seeded.f1]), headers=ANALYSIS_POST)
+    r = await post_assessment(client, assessment_body([seeded.f1]))
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "investigation_cancelled"
     assert await _counts(app) == {"assessments": 0, "submissions": 0, "audits": 0}
@@ -432,22 +444,20 @@ async def test_replay_after_close_returns_original(
     a retry after close learns its committed assessment_id."""
     await retrieve(client)
     body = assessment_body([seeded.f1])
-    first = await _post_ok(client, URL, body, ANALYSIS_POST)
+    first = await post_assessment_ok(client, body)
     r = await client.post(
         f"/v1/investigations/{INV}/close", json={"status": "CANCELLED"}, headers=ORCH
     )
     assert r.status_code == 200
     snapshot = await _counts(app)
-    r = await client.post(URL, json={**body, "attempt": 2}, headers=ANALYSIS_POST)
+    r = await post_assessment(client, {**body, "attempt": 2})
     assert r.status_code == 200, r.text
     assert r.json() == first
     assert await _counts(app) == snapshot
 
 
 async def test_unknown_investigation_404(client: httpx.AsyncClient, seeded: Seeded) -> None:
-    r = await client.post(
-        URL, json=assessment_body([seeded.f1], inv="inv_nope"), headers=ANALYSIS_POST
-    )
+    r = await post_assessment(client, assessment_body([seeded.f1], inv="inv_nope"))
     assert r.status_code == 404, r.text
 
 
@@ -471,7 +481,7 @@ async def _context(client: httpx.AsyncClient, headers: dict[str, str]) -> Invest
 async def test_context_returns_the_assessment(client: httpx.AsyncClient, seeded: Seeded) -> None:
     await retrieve(client)
     body = assessment_body([seeded.f1, seeded.f2], contradiction=[seeded.f1, seeded.f2])
-    resp = await _post_ok(client, URL, body, ANALYSIS_POST)
+    resp = await post_assessment_ok(client, body)
     for headers in (ORCH, analysis("tsk_later_read")):
         asm = (await _context(client, headers)).assessment
         assert asm is not None
@@ -495,11 +505,9 @@ async def test_context_returns_the_latest_visible_status(
     client: httpx.AsyncClient, app: FastAPI, seeded: Seeded
 ) -> None:
     await retrieve(client)
-    first = await _post_ok(client, URL, assessment_body([seeded.f1]), ANALYSIS_POST)
+    first = await post_assessment_ok(client, assessment_body([seeded.f1]))
     await retrieve(client, task="tsk_analysis_two")
-    second = await _post_ok(
-        client, URL, assessment_body([seeded.f2], task="tsk_analysis_two"), ANALYSIS_POST
-    )
+    second = await post_assessment_ok(client, assessment_body([seeded.f2], task="tsk_analysis_two"))
     asm = (await _context(client, ORCH)).assessment
     assert asm is not None and asm.assessment_id == second["assessment_id"]
     await _set_assessment(app, second["assessment_id"], "status", "NEEDS_REVIEW")
@@ -516,7 +524,7 @@ async def test_analysis_does_not_see_assessment_above_clearance(
 ) -> None:
     """FR-203 for assessments: their own classification_rank (FR-212)."""
     await retrieve(client)
-    resp = await _post_ok(client, URL, assessment_body([seeded.f1]), ANALYSIS_POST)
+    resp = await post_assessment_ok(client, assessment_body([seeded.f1]))
     await _set_assessment(app, resp["assessment_id"], "classification_rank", 3)
     r = await client.get(f"/v1/investigations/{INV}/context", headers=analysis("tsk_later_read"))
     assert r.json()["assessment"] is None

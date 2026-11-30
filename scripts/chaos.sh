@@ -6,6 +6,9 @@
 # one thing per scenario with `docker compose stop|kill|restart`, then read the orchestrator API
 # and check the stack recovered, or ended in a clearly reported PARTIAL.
 #
+# Analysis (S4b) is disabled and its agent pinned to replay by the override; the script refuses to
+# run otherwise, so `make chaos` never makes a paid LLM call.
+#
 # Usage:  scripts/chaos.sh [ac12a|ac13a|ac13b|ac13c ...]    (default: all four, in that order)
 #         NEXUS_UI_PORT=3000   port of the frontend proxy, the only published port
 #
@@ -330,6 +333,13 @@ echo "--- bringing the stack up with the chaos override (deadline ${CHAOS_DEADLI
 ensure_stack || { echo "FAIL: stack not healthy" >&2; exit 1; }
 delay=$("${COMPOSE[@]}" exec -T geoint-agent printenv NEXUS_REPLAY_LATENCY_MS 2>/dev/null | tr -d '\r')
 [ "$delay" = 20000 ] || { echo "FAIL: geoint-agent NEXUS_REPLAY_LATENCY_MS='${delay}', the chaos override is not applied" >&2; exit 1; }
+# Never a paid LLM call (S4b final review C1): analysis stays disabled and its agent in replay.
+amode=$("${COMPOSE[@]}" exec -T analysis-agent printenv NEXUS_LLM_MODE 2>/dev/null | tr -d '\r')
+[ "$amode" = replay ] || { echo "FAIL: analysis-agent NEXUS_LLM_MODE='${amode}', expected replay; refusing to run" >&2; exit 1; }
+enabled=$("${COMPOSE[@]}" exec -T orchestrator printenv NEXUS_ENABLED_AGENTS 2>/dev/null | tr -d '\r')
+case ",${enabled}," in
+  *,analysis-agent,*|,,) echo "FAIL: orchestrator NEXUS_ENABLED_AGENTS='${enabled}' must list the specialists and exclude analysis-agent; refusing to run" >&2; exit 1 ;;
+esac
 
 fails=0
 for s in "${scenarios[@]}"; do

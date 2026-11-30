@@ -48,7 +48,8 @@ def test_frontend_cannot_reach_context_or_agents(services: dict) -> None:
 
 def test_agent_volume_sources_are_an_exact_allowlist(services: dict) -> None:
     """Every ``*-agent`` mounts exactly: its state volume, the oracle-free agent manifests, its own
-    fixtures and its own replay recordings. Anything broader (e.g. ``../../data``) fails."""
+    fixtures and its own replay recordings. Anything broader (e.g. ``../../data``) fails. The
+    analysis agent has no fixtures (it reads findings through the Context Service, S4b)."""
     agents = [n for n in services if n.endswith("-agent")]
     assert agents, "no *-agent services found"
     for name in agents:
@@ -59,6 +60,8 @@ def test_agent_volume_sources_are_an_exact_allowlist(services: dict) -> None:
             f"../../data/fixtures/{short}",
             f"../../data/replay/{name}",
         }
+        if name == "analysis-agent":
+            allowed.remove("../../data/fixtures/analysis")
         sources = [s.rstrip("/") for s in _volume_sources(services[name])]
         assert sorted(sources) == sorted(allowed), (name, sources)
 
@@ -85,16 +88,31 @@ def test_geoint_networks_are_context_and_egress(services: dict) -> None:
     assert sorted(services["geoint-agent"]["networks"]) == ["nexus-context", "nexus-egress"]
 
 
-def test_orchestrator_enables_both_specialists(services: dict) -> None:
+def test_analysis_networks_are_context_and_egress(services: dict) -> None:
+    svc = services["analysis-agent"]
+    assert sorted(svc["networks"]) == ["nexus-context", "nexus-egress"]
+    assert svc["build"]["args"]["PACKAGE"] == "nexus-analysis"
+    env = svc["environment"]
+    assert env["OPENAI_MODEL_ANALYSIS"] == "${OPENAI_MODEL_ANALYSIS:-gpt-5.4-2026-03-05}"
+    assert "OPENAI_MODEL_EXTRACT" not in env
+
+
+def test_orchestrator_enables_specialists_and_analysis(services: dict) -> None:
+    """Both specialists and, from S4b, the analysis agent; the grant secret signs its task grant
+    and must be the same value the Context Service verifies with (FR-350, FR-352)."""
     orch = services["orchestrator"]
     env = orch["environment"]
-    assert env["NEXUS_ENABLED_AGENTS"] == "sigint-agent,geoint-agent"
+    assert env["NEXUS_ENABLED_AGENTS"] == "sigint-agent,geoint-agent,analysis-agent"
     assert json.loads(env["NEXUS_AGENT_URLS"]) == {
         "sigint-agent": "http://sigint-agent:8000",
         "geoint-agent": "http://geoint-agent:8000",
+        "analysis-agent": "http://analysis-agent:8000",
     }
-    assert orch["depends_on"]["geoint-agent"] == {"condition": "service_healthy"}
-    assert orch["depends_on"]["sigint-agent"] == {"condition": "service_healthy"}
+    for agent in ("sigint-agent", "geoint-agent", "analysis-agent"):
+        assert orch["depends_on"][agent] == {"condition": "service_healthy"}
+    ctx = services["context-service"]["environment"]
+    assert env["NEXUS_TASK_GRANT_SECRET"] == ctx["NEXUS_TASK_GRANT_SECRET"]
+    assert ctx["NEXUS_TOKEN_ANALYSIS_AGENT"] == "${NEXUS_TOKEN_ANALYSIS_AGENT:?run make secrets}"
 
 
 def test_chaos_override_only_sets_environment() -> None:
@@ -105,3 +123,27 @@ def test_chaos_override_only_sets_environment() -> None:
         assert set(svc) == {"environment"}, name
     agents = [s for n, s in chaos["services"].items() if n.endswith("-agent")]
     assert agents and all(s["environment"]["NEXUS_LLM_MODE"] == "replay" for s in agents)
+
+
+def test_chaos_override_never_dispatches_analysis_live() -> None:
+    """`make chaos` covers the S3 ACs and must never reach a paid LLM (S4b final review C1).
+
+    Two guards, both required: the orchestrator does not enable the analysis agent (so the
+    PARTIAL(agent_not_enabled) / PARTIAL(deadline_exceeded) endings chaos.sh asserts still hold),
+    and the analysis agent is pinned to replay in case it is ever dispatched anyway. Every
+    ``*-agent`` service in compose.yaml must appear in the override pinned to replay, so a new
+    agent cannot inherit ``NEXUS_LLM_MODE: live`` silently."""
+    chaos = yaml.safe_load((COMPOSE.parent / "compose.chaos.yaml").read_text())["services"]
+    enabled = chaos["orchestrator"]["environment"]["NEXUS_ENABLED_AGENTS"].split(",")
+    assert enabled == ["sigint-agent", "geoint-agent"]
+    base = yaml.safe_load(COMPOSE.read_text())["services"]
+    for name in (n for n in base if n.endswith("-agent")):
+        assert chaos.get(name, {}).get("environment", {}).get("NEXUS_LLM_MODE") == "replay", name
+
+
+def test_chaos_script_refuses_a_live_analysis_agent() -> None:
+    """chaos.sh checks, before any scenario, that analysis-agent runs in replay and that the
+    orchestrator's enabled agents exclude analysis-agent (S4b final review C1)."""
+    script = (COMPOSE.parents[2] / "scripts/chaos.sh").read_text()
+    assert "exec -T analysis-agent printenv NEXUS_LLM_MODE" in script
+    assert "exec -T orchestrator printenv NEXUS_ENABLED_AGENTS" in script

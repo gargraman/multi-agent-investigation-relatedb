@@ -39,7 +39,7 @@ Rule: Must only if AC7, AC9, AC16 or AC18 needs it server side, S4b or S5 is blo
 
 | # | Feature | What | Impact | Effort / risk | M/N |
 |---|---|---|---|---|---|
-| 1 | Policy file | `context-service/config/policy.yaml`: operations and read clearance per caller, replacing the in-code `POLICY` and clearance tables. Analysis gets `investigations.context` | Spec §14.1; AC18 | S / low | Must |
+| 1 | Policy file | `context-service/src/nexus_context_service/config/policy.yaml`: operations and read clearance per caller, replacing the in-code `POLICY` and clearance tables. Analysis gets `investigations.context` | Spec §14.1; AC18 | S / low | Must |
 | 2 | Read audit + receipt | Every clearance-filtered read writes one `AuditEvent` (`SUCCESS` or `FILTERED` with `filtered_above_clearance`); an analysis read carries `X-Nexus-Task-Id` and its audit event `RETURNED` each finding it returned | AC18; decision 2 | S / low | Must |
 | 3 | `/context` filtered | Findings above the caller's clearance dropped and counted; the response gains `assessment` (see FR-215) | AC18 | S / low | Must |
 | 4 | `POST /v1/search` | Structured filter (entity, kind, status, classification ≤ clearance), receipt as in 2 | Spec §12.3; S4b retrieval | S / low | Must |
