@@ -175,7 +175,9 @@ Retracting the seeded unreliable source then visibly flags the dependent finding
   - Analysis COMPLETED with a specialist missing → `PARTIAL(<first missing reason>)`.
   - Analysis FAILED/TIMED_OUT/CANCELLED after its single re-dispatch → `PARTIAL(<analysis reason>)`. The investigation keeps its findings and has no assessment (§8.2).
   - The investigation deadline in `ANALYZING` gives `PARTIAL(investigation_deadline)`.
-  - The S3 rules for specialists are unchanged. `agent_not_enabled` stays only for a template whose analysis agent isn't registered.
+  - The S3 rules for specialists are unchanged.
+  - "Missing" specialists are the **template** specialists minus the COMPLETED rows, in template order. Dispatch (`missing_sources`) and the terminal rule share one helper. A template specialist that was never enabled has no row, so it counts as missing with reason `agent_not_enabled`: analysis COMPLETED gives `PARTIAL(agent_not_enabled)`, not `COMPLETED` (H6).
+  - When analysis is disabled (not in `NEXUS_ENABLED_AGENTS`, or no analysis task in the template), the S3 path applies: every specialist COMPLETED gives `PARTIAL(agent_not_enabled)`. With no task rows at all, the investigation is `FAILED(agent_not_enabled)`.
 - **FR-312** The analysis task gets the standard single re-dispatch (§8.5: TIMED_OUT, FAILED(agent_restarted), FAILED(task_lost)). Attempt 2 keeps the `task_id`, so the same idempotency key means at most one assessment, and the receipt carries over (S4a FR "receipt spans attempts"). Attempt 2 gets a **freshly minted grant**, because its deadline is fresh and the old grant would expire mid-run (builder-check C). Its budget follows §8.5: the reservation minus attempt 1's reported usage.
 - **FR-313** The resume sweep picks up `ANALYZING` investigations (§8.5 / existing sweep). An analysis task still `PENDING` is re-POSTed with the same attempt and the **same grant** (stored with the task), unless the grant has expired. In that case, a new grant is minted for the same task id and investigation.
 - **FR-314** Budget:
@@ -306,7 +308,7 @@ All five packs share the Vellmark grid, the six codename subjects, the handles, 
 - one `evidence.retracted` timeline event lists the counts.
 
 **What the over-classified run proves at clearance boundaries.** The same graph reads differently by clearance:
-- the orchestrator's I1/I6 views (DEMO-HIGH) show the restricted ALPHA–BRAVO finding;
+- the orchestrator's I6 view (DEMO-HIGH) shows the restricted ALPHA–BRAVO finding. I1 does not: provenance follows only what the assessment cites, and the assessment never sees that finding (H7);
 - analysis at DEMO-MID never sees it, and its assessment can't claim an ALPHA–BRAVO contact.
 
 Exact cells, windows and contact counts are left to the builder, under the ADR-007 G2/G4 rules the existing oracles document. They must satisfy the SIGINT detector's ≥ 2 contacts per pair (S2 G6) and the GEOINT neighbour rule.
@@ -366,7 +368,7 @@ All in replay mode, in-process stack.
     - the analysis agent's own logs and spans.
 
     SIGINT legitimately processes them, so the check is scoped to analysis (builder-check Q5);
-  - the orchestrator's I1/I6 still show the DEMO-HIGH finding.
+  - the orchestrator's I6 still shows the DEMO-HIGH finding. I1 cannot show it, because it would mean the assessment cited the finding, which this AC forbids (H7).
 - **Partial-a** Given GEOINT is stopped, SIGINT completes, then:
   - analysis is dispatched with `missing_sources=[geoint-agent]`;
   - its `information_gaps` start with the fixed GEOINT line;
@@ -411,6 +413,8 @@ All in replay mode, in-process stack.
 | H3 | `PipelineOutcome.batch` is findings-only | Generalised (FR-302); specialists unchanged |
 | H4 | The spec has no task→investigation binding (S4a final review, "declined to judge") | Signed grant (§6.6) |
 | H5 | The E2E can't show DERIVED_FROM depth without INFERENCE findings | Accepted (S4a decision 4). Depth stays proven on seeded data. |
+| H6 | FR-311 first said `agent_not_enabled` applies only when the analysis agent isn't registered | Revised after implementation: a never-enabled template specialist also counts as missing with `agent_not_enabled`, so the gap list and the terminal reason come from one source. The analysis-disabled S3 path keeps `agent_not_enabled` too (FR-311). |
+| H7 | AC18-e and §9.2 first asked for the DEMO-HIGH finding in I1 as well as I6 | Can't be met. I1 walks from the assessment through its citations, and AC18-e requires the assessment never to see the finding. Revised to I6 only; the E2E reads the finding's id from I6. |
 
 ## 17. Undetermined (verify during implementation)
 
