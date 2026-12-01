@@ -63,6 +63,12 @@ class AgentSettings(ServiceSettings):
     # Agent-side deadline self-cancel grace (spec §8.3, ADR-003 B3).
     deadline_grace_seconds: float = Field(default=5.0, ge=0)
 
+    @property
+    def llm_model(self) -> str:
+        """The model this agent calls in live mode. Specialists use ``OPENAI_MODEL_EXTRACT``; an
+        agent with its own model (analysis, S4b FR-309) overrides this."""
+        return self.openai_model_extract
+
     @model_validator(mode="after")
     def _live_needs_key(self) -> AgentSettings:
         if self.nexus_llm_mode is LlmMode.LIVE and (

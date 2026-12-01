@@ -22,7 +22,7 @@ from nexus_contracts.common import AgentId, Classification
 from nexus_contracts.scenario.manifest import AgentManifest
 from nexus_shared.agent.app import create_agent_app, lazy_app
 from nexus_shared.agent.settings import AgentSettings
-from nexus_shared.agent.spec import AgentSpec, PipelineOutcome
+from nexus_shared.agent.spec import AgentSpec, ContextReader, PipelineOutcome
 from nexus_shared.llm import LLMProvider, TokenBudget
 from nexus_shared.security import TokenRegistry
 
@@ -64,6 +64,7 @@ class FakeSpec:
         fixtures_root: Path,
         budget: TokenBudget,
         tracer: trace.Tracer | None = None,
+        context: ContextReader | None = None,
     ) -> PipelineOutcome:
         self.runs.append(request)
         self.started[request.attempt].set()

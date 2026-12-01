@@ -1,0 +1,58 @@
+{
+  "classification": "DEMO-LOW",
+  "collector": "mesh-node-3",
+  "evidence_id": "ev-sig-RLY",
+  "records": [
+    {
+      "channel": "VOICE",
+      "duration_s": 200,
+      "from_handle": "kestrel-7@relay.example.invalid",
+      "record_id": "ev-sig-RLY-r01",
+      "start": "2026-11-09T06:50:00Z",
+      "to_handle": "marten-3@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 160,
+      "from_handle": "marten-3@relay.example.invalid",
+      "record_id": "ev-sig-RLY-r02",
+      "start": "2026-11-10T07:10:00Z",
+      "to_handle": "kestrel-7@relay.example.invalid"
+    },
+    {
+      "channel": "DATA",
+      "duration_s": 120,
+      "from_handle": "lynx-2@mesh.example.invalid",
+      "record_id": "ev-sig-RLY-r03",
+      "start": "2026-11-10T14:20:00Z",
+      "to_handle": "wren-8@relay.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "kestrel-7@relay.example.invalid",
+      "record_id": "ev-sig-RLY-r04",
+      "start": "2026-11-11T06:55:00Z",
+      "to_handle": "marten-3@relay.example.invalid"
+    },
+    {
+      "channel": "VOICE",
+      "duration_s": 260,
+      "from_handle": "wren-8@relay.example.invalid",
+      "record_id": "ev-sig-RLY-r05",
+      "start": "2026-11-11T09:05:00Z",
+      "to_handle": "lynx-2@mesh.example.invalid"
+    },
+    {
+      "channel": "TEXT",
+      "duration_s": 1,
+      "from_handle": "lynx-2@mesh.example.invalid",
+      "record_id": "ev-sig-RLY-r06",
+      "start": "2026-11-12T21:40:00Z",
+      "to_handle": "wren-8@relay.example.invalid"
+    }
+  ],
+  "schema": "nexus.fixture.sigint.comms/1",
+  "summary": "Synthetic relay log, mesh node 3: contact metadata relayed for several fictional handles.",
+  "synthetic": true
+}

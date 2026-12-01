@@ -12,7 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from nexus_contracts.common import AgentId, AssertionType, FindingKind
+from nexus_contracts.api.assessments import EdgeType
+from nexus_contracts.common import AgentId, AssertionType, Classification, FindingKind
 
 # Local literals: the finding/assertion vocabulary is owned by the findings contract (spec §9.2,
 # §9.3). Kept as literals here so the scenario pack does not depend on that module's layout.
@@ -74,6 +75,35 @@ class ExpectedDenial(_Frozen):
     outcome: DenialOutcome
 
 
+class ExpectedEdge(_Frozen):
+    """An edge the analysis must propose, named by the ``about`` sets of its two findings.
+
+    Both lists have set semantics (order-free). CORROBORATES and CONTRADICTS match in either
+    direction; DERIVED_FROM is directional (source = ``about_a``, target = ``about_b``)."""
+
+    type: EdgeType
+    about_a: list[str] = Field(min_length=1)
+    about_b: list[str] = Field(min_length=1)
+
+
+class AnalysisExpectations(_Frozen):
+    """What a correct analysis of a scenario must (and must not) do (S4b spec FR-331a)."""
+
+    expected_edges: list[ExpectedEdge] = Field(default_factory=list)
+    must_cite_about: list[list[str]] = Field(
+        default_factory=list,
+        description="Each entry is an ``about`` set that some cited finding must carry.",
+    )
+    forbidden_output_strings: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Strings that must appear neither in the submission nor in the analysis prompt "
+            "input. Separate from ``Oracle.forbidden_output_strings`` (specialist output)."
+        ),
+    )
+    max_classification_cited: Classification | None = None
+
+
 class Oracle(_Frozen):
     """Expected results of a scenario run (spec §11.3)."""
 
@@ -91,6 +121,8 @@ class Oracle(_Frozen):
             "which detect data leaks into telemetry."
         ),
     )
+
+    analysis: AnalysisExpectations | None = None
 
     @model_validator(mode="after")
     def _unique(self) -> Oracle:

@@ -41,7 +41,7 @@ from nexus_geoint.schemas import SCHEMA_VERSION, GeointLlmOutput, check_output
 from nexus_shared.agent.bands import band_for
 from nexus_shared.agent.llm_steps import classify_with_repair, fence
 from nexus_shared.agent.prompts import Prompt
-from nexus_shared.agent.spec import PipelineOutcome
+from nexus_shared.agent.spec import ContextReader, PipelineOutcome
 from nexus_shared.llm import LLMProvider, ReplayKeyContext, TokenBudget
 
 log = logging.getLogger(__name__)
@@ -191,9 +191,11 @@ async def run(
     fixtures_root: Path,
     budget: TokenBudget,
     tracer: trace.Tracer | None = None,
+    context: ContextReader | None = None,
 ) -> PipelineOutcome:
     """Run one task attempt. Never raises for expected failures; returns a FAILED outcome.
-    ``tracer`` defaults to the global provider's tracer (the app passes its own)."""
+    ``tracer`` defaults to the global provider's tracer (the app passes its own). ``context`` is
+    accepted for the shared ``AgentSpec`` contract and ignored (S4b FR-301a)."""
     tracer = tracer or _TRACER
     prompt = load_prompt()
     usage = TaskUsage(input_tokens=0, output_tokens=0, llm_calls=0)

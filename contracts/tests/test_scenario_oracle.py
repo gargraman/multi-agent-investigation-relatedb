@@ -25,7 +25,13 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA = REPO_ROOT / "data"
-SCENARIOS = ["baseline-corroboration", "contradiction", "prompt-injection"]
+SCENARIOS = [
+    "baseline-corroboration",
+    "contradiction",
+    "prompt-injection",
+    "over-classified",
+    "retraction",
+]
 
 
 def _ts(value: str) -> datetime:

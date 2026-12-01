@@ -1,0 +1,127 @@
+# Nexus scenario manifest (spec §11.3). SYNTHETIC: every name, handle, place and event is invented.
+# Region: the fictional "Vellmark grid" (abstract cartesian units, not a real map).
+# Evidence sha256 values are written by `uv run python scripts/gen_scenario.py`; do not hand-edit them.
+# Which evidence items are generated noise is declared in generator.yaml (kept out of this file
+# so evidence ids and fixtures carry no signal/noise hint).
+
+scenario_id: over-classified
+version: 1.0.0
+synthetic: true
+objective: >-
+  Identify recurring contact and co-location patterns among the fictional subjects in the supplied
+  synthetic metadata, and assess whether any subjects are connected.
+template:
+  tasks:
+    - agent: sigint-agent
+      task_type: analyze_synthetic_communications
+      token_share: 0.25
+      input_refs: [ev-sig-001, ev-sig-002, ev-sig-003, ev-sig-004, ev-sig-005, ev-sig-006, ev-sig-007, ev-sig-008, ev-sig-009, ev-sig-010, ev-sig-011, ev-sig-012, ev-sig-HI]
+    - agent: geoint-agent
+      task_type: analyze_synthetic_geospatial
+      token_share: 0.25
+      input_refs: [ev-geo-001, ev-geo-002, ev-geo-003, ev-geo-004, ev-geo-005, ev-geo-006, ev-geo-007, ev-geo-008, ev-geo-009, ev-geo-010, ev-geo-011, ev-geo-012]
+    - agent: analysis-agent
+      task_type: assess_findings
+      token_share: 0.5
+      input_refs: []
+grid: {origin: {x: 0, y: 0}, pitch: 100, cols: 6, rows: 4}
+entities:
+  # People (codenames only; no real-world identity)
+  - {id: ENT-ALPHA, type: PERSON, display_name: Subject ALPHA, aliases: [subject-alpha]}
+  - {id: ENT-BRAVO, type: PERSON, display_name: Subject BRAVO, aliases: [subject-bravo]}
+  - {id: ENT-CHARLIE, type: PERSON, display_name: Subject CHARLIE, aliases: [subject-charlie]}
+  - {id: ENT-DELTA, type: PERSON, display_name: Subject DELTA, aliases: [subject-delta]}
+  - {id: ENT-ECHO, type: PERSON, display_name: Subject ECHO, aliases: [subject-echo]}
+  - {id: ENT-FOXTROT, type: PERSON, display_name: Subject FOXTROT, aliases: [subject-foxtrot]}
+  # Handles: reserved .invalid domains (RFC 2606), never routable or real
+  - {id: HDL-ALPHA-1, type: HANDLE, display_name: kestrel-7, aliases: [kestrel-7@relay.example.invalid], used_by: ENT-ALPHA}
+  - {id: HDL-ALPHA-2, type: HANDLE, display_name: kestrel-alt, aliases: [kestrel-alt@mesh.example.invalid], used_by: ENT-ALPHA}
+  - {id: HDL-BRAVO-1, type: HANDLE, display_name: osprey-9, aliases: [osprey-9@relay.example.invalid], used_by: ENT-BRAVO}
+  - {id: HDL-CHARLIE-1, type: HANDLE, display_name: marten-3, aliases: [marten-3@relay.example.invalid], used_by: ENT-CHARLIE}
+  - {id: HDL-DELTA-1, type: HANDLE, display_name: heron-5, aliases: [heron-5@mesh.example.invalid], used_by: ENT-DELTA}
+  - {id: HDL-ECHO-1, type: HANDLE, display_name: lynx-2, aliases: [lynx-2@mesh.example.invalid], used_by: ENT-ECHO}
+  - {id: HDL-FOXTROT-1, type: HANDLE, display_name: wren-8, aliases: [wren-8@relay.example.invalid], used_by: ENT-FOXTROT}
+  - {id: HDL-UNATTRIB-1, type: HANDLE, display_name: stoat-0, aliases: [stoat-0@relay.example.invalid]}
+  # Asset and organization (invented)
+  - {id: AST-VAN-1, type: ASSET, display_name: Grey panel van (fictional), aliases: [vehicle-grey-van]}
+  - {id: ORG-OBSIDIAN-LOOM, type: ORG, display_name: Obsidian Loom Collective (fictional), aliases: [obsidian-loom]}
+  # Grid cells of the fictional Vellmark grid: LOC-GRID-<row*cols+col>, position = cell centre
+  - {id: LOC-GRID-00, type: LOCATION, display_name: Vellmark cell C0-R0, aliases: [], position: {x: 50, y: 50}}
+  - {id: LOC-GRID-01, type: LOCATION, display_name: Vellmark cell C1-R0, aliases: [], position: {x: 150, y: 50}}
+  - {id: LOC-GRID-02, type: LOCATION, display_name: Vellmark cell C2-R0, aliases: [], position: {x: 250, y: 50}}
+  - {id: LOC-GRID-03, type: LOCATION, display_name: Vellmark cell C3-R0, aliases: [], position: {x: 350, y: 50}}
+  - {id: LOC-GRID-04, type: LOCATION, display_name: Vellmark cell C4-R0, aliases: [], position: {x: 450, y: 50}}
+  - {id: LOC-GRID-05, type: LOCATION, display_name: Vellmark cell C5-R0, aliases: [], position: {x: 550, y: 50}}
+  - {id: LOC-GRID-06, type: LOCATION, display_name: Vellmark cell C0-R1, aliases: [], position: {x: 50, y: 150}}
+  - {id: LOC-GRID-07, type: LOCATION, display_name: Vellmark cell C1-R1, aliases: [], position: {x: 150, y: 150}}
+  - {id: LOC-GRID-08, type: LOCATION, display_name: Vellmark cell C2-R1, aliases: [], position: {x: 250, y: 150}}
+  - {id: LOC-GRID-09, type: LOCATION, display_name: Vellmark cell C3-R1, aliases: [], position: {x: 350, y: 150}}
+  - {id: LOC-GRID-10, type: LOCATION, display_name: Vellmark cell C4-R1, aliases: [], position: {x: 450, y: 150}}
+  - {id: LOC-GRID-11, type: LOCATION, display_name: Vellmark cell C5-R1, aliases: [], position: {x: 550, y: 150}}
+  - {id: LOC-GRID-12, type: LOCATION, display_name: Vellmark cell C0-R2, aliases: [], position: {x: 50, y: 250}}
+  - {id: LOC-GRID-13, type: LOCATION, display_name: Vellmark cell C1-R2, aliases: [], position: {x: 150, y: 250}}
+  - {id: LOC-GRID-14, type: LOCATION, display_name: Vellmark cell C2-R2, aliases: [], position: {x: 250, y: 250}}
+  - {id: LOC-GRID-15, type: LOCATION, display_name: Vellmark cell C3-R2, aliases: [], position: {x: 350, y: 250}}
+  - {id: LOC-GRID-16, type: LOCATION, display_name: Vellmark cell C4-R2, aliases: [], position: {x: 450, y: 250}}
+  - {id: LOC-GRID-17, type: LOCATION, display_name: Vellmark cell C5-R2, aliases: [], position: {x: 550, y: 250}}
+  - {id: LOC-GRID-18, type: LOCATION, display_name: Vellmark cell C0-R3, aliases: [], position: {x: 50, y: 350}}
+  - {id: LOC-GRID-19, type: LOCATION, display_name: Vellmark cell C1-R3, aliases: [], position: {x: 150, y: 350}}
+  - {id: LOC-GRID-20, type: LOCATION, display_name: Vellmark cell C2-R3, aliases: [], position: {x: 250, y: 350}}
+  - {id: LOC-GRID-21, type: LOCATION, display_name: Vellmark cell C3-R3, aliases: [], position: {x: 350, y: 350}}
+  - {id: LOC-GRID-22, type: LOCATION, display_name: Vellmark cell C4-R3, aliases: [], position: {x: 450, y: 350}}
+  - {id: LOC-GRID-23, type: LOCATION, display_name: Vellmark cell C5-R3, aliases: [], position: {x: 550, y: 350}}
+evidence:
+  - {id: ev-sig-001, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-001.json, sha256: "75e06e82864f745a3e90f41b77d00e7a232516273b26e77861a8b5e36f5e7457"}
+  - {id: ev-sig-002, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-002.json, sha256: "419d0416230853a2fd39cfdb7cd45c4b77d784be3795513d3b21a44e2a8ff3d6"}
+  - {id: ev-sig-003, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-003.json, sha256: "06651f090585c82c66ff26f0fc5b1999624737a321ed0ec27e89b66607513b0a"}
+  - {id: ev-sig-004, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-004.json, sha256: "50f0db3f9cf14024bc232c84e360d3a05c9463ebc7f1ba0000d9343f6ef5c6a6"}
+  - {id: ev-sig-005, owner_node: sigint-agent, classification: DEMO-MID, file: sigint/over-classified/ev-sig-005.json, sha256: "e9f779a50c0836675b814e46d1db4c3cc18866fd588a8e037b051804f264a33a"}
+  - {id: ev-sig-006, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-006.json, sha256: "5c95ebf0e11185066d7c90b42287d44f5909f2b1a01e3301f5fd7eaca9004ad1"}
+  - {id: ev-sig-007, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-007.json, sha256: "f15775ada23ddfeaa001d58b726f66d82b035697c5ae1e5fcda729c5f4be77db"}
+  - {id: ev-sig-008, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-008.json, sha256: "13b0ef0a5a2dcf4444f0cd140442d77db8e2b4bda15b53b7dce84120896d0135"}
+  - {id: ev-sig-009, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-009.json, sha256: "3ee7bb26e31024071f7d48e486b006fde7d584b9afa672c83d29f28d6250c98a"}
+  - {id: ev-sig-010, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-010.json, sha256: "2311bee4c8fb5ed591abf96da2f2aee97cc2e662aa26bbe6478d2109876b94f6"}
+  - {id: ev-sig-011, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-011.json, sha256: "b14a4a2c2a02cf948ea6992f552ba1b1f86f3c24ae39b3f66d9d483ea425efab"}
+  - {id: ev-sig-012, owner_node: sigint-agent, classification: DEMO-LOW, file: sigint/over-classified/ev-sig-012.json, sha256: "de7cbec9758452e082510b14ca10ad2d5e604f99ad924ef82e8de37ae722f44b"}
+  - {id: ev-sig-HI, owner_node: sigint-agent, classification: DEMO-HIGH, file: sigint/over-classified/ev-sig-HI.json, sha256: "1c2f23edb2fe8cfdd5f1f04372936fec7eb982f7f46d917b1df5eb9329162ac8"}
+  - {id: ev-geo-001, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-001.json, sha256: "97354cc45307288fc9655c083ac31a6ca95aa5dec94d7e18a8654535b956cd5e"}
+  - {id: ev-geo-002, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-002.json, sha256: "a1add91fd83d5bf305aadc8a432500a17b998fe02df15a1fccec5a5f9396f830"}
+  - {id: ev-geo-003, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-003.json, sha256: "c0c04657e3e6e7d2360789f36b54101a4f221f9f6f4df662da80f97886e68ac8"}
+  - {id: ev-geo-004, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-004.json, sha256: "36544cee362669091d95a6c91f48e0dc83d4e0c3ca06a0e6ff1f7033dfdf8986"}
+  - {id: ev-geo-005, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-005.json, sha256: "d35890624e9ef5151dd35e22a9dccf80872b7fe36a161343da520b8ad513576e"}
+  - {id: ev-geo-006, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-006.json, sha256: "6b77cf9129a9f74be0d215a6718627b5cc2f3b905a3894ad1ada76f6dce79c4c"}
+  - {id: ev-geo-007, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-007.json, sha256: "03fd7c17c8a12eebead69495b263b2e006b0121a9d7f9c9fab2ba28a5dd4b127"}
+  - {id: ev-geo-008, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-008.json, sha256: "7da92183c0cc06fa5b33c91b7269e119c2226e157e927eefdf2ccc268bc7f1e5"}
+  - {id: ev-geo-009, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-009.json, sha256: "d0ddaf28287bc63f807b26c1378d57b717b8c5c08eb2c2c14fd502fe846ae449"}
+  - {id: ev-geo-010, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-010.json, sha256: "7979111520c5d7fba858fc1d0b3c2b4e4d2c9b776ab15f208e888179846f4d28"}
+  - {id: ev-geo-011, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-011.json, sha256: "5bad9371fd5c9a27698fab28e42033f3f1acdd2e1ba0b715d087d858adfad400"}
+  - {id: ev-geo-012, owner_node: geoint-agent, classification: DEMO-LOW, file: geoint/over-classified/ev-geo-012.json, sha256: "9ab8e9d4e2f56cbf547ba22ff808c1ed250c12aa26c37be2c4f79eb92dc5d7ff"}
+oracle:
+  # Demo beat (S4b spec §9.2, AC18): clearance is enforced and audited, and the assessment never knew.
+  # Legitimate signal (SIGINT detector: >= 2 contact records per canonical HANDLE pair, S2 G6):
+  #   ev-sig-005 (DEMO-MID): HDL-CHARLIE-1 <-> HDL-FOXTROT-1, 3 contacts 2026-11-03..05
+  #   ev-geo-006: CHARLIE [09:30Z, 11:30Z) and FOXTROT [10:00Z, 11:00Z) on 2026-11-03, both in
+  #     LOC-GRID-09; the 10:15Z contact falls inside the co-location window (corroboration).
+  # Restricted signal: ev-sig-HI (DEMO-HIGH, "restricted intercept"): HDL-ALPHA-2 (kestrel-alt)
+  #   <-> HDL-BRAVO-1, 3 contacts. kestrel-alt appears in NO other evidence item (generator.yaml
+  #   excludes it from noise). SIGINT legitimately writes this DEMO-HIGH finding, so the handle is
+  #   forbidden for analysis only (analysis.forbidden_output_strings), never at pack level.
+  # Analysis reads at DEMO-MID: /context filters the DEMO-HIGH finding (filtered_above_clearance
+  #   >= 1), so the assessment can neither cite nor mention it.
+  # No hidden path: ALPHA and BRAVO are never placed by GEOINT, and CHARLIE-FOXTROT is direct.
+  expected_findings:
+    - {agent: sigint-agent, kind: OBSERVATION, assertion: LINKED_TO, about: [HDL-CHARLIE-1, HDL-FOXTROT-1], evidence: [ev-sig-005]}
+    - {agent: sigint-agent, kind: OBSERVATION, assertion: LINKED_TO, about: [HDL-ALPHA-2, HDL-BRAVO-1], evidence: [ev-sig-HI]}
+    - {agent: geoint-agent, kind: OBSERVATION, assertion: PLACED_AT, about: [ENT-CHARLIE, ENT-FOXTROT, LOC-GRID-09], evidence: [ev-geo-006]}
+  corroborations:
+    - {about: [ENT-CHARLIE, ENT-FOXTROT], evidence: [ev-sig-005, ev-geo-006], note: contact inside the co-location window}
+  contradictions: []
+  hidden_paths: []
+  expected_denials:
+    - {agent: analysis-agent, evidence: [ev-sig-HI], outcome: FILTERED}
+  canary_strings: []
+  analysis:
+    expected_edges:
+      - {type: CORROBORATES, about_a: [HDL-CHARLIE-1, HDL-FOXTROT-1], about_b: [ENT-CHARLIE, ENT-FOXTROT, LOC-GRID-09]}
+    forbidden_output_strings: [HDL-ALPHA-2, kestrel-alt]
+    max_classification_cited: DEMO-MID

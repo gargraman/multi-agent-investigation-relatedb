@@ -1,0 +1,58 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-012",
+  "observations": [
+    {
+      "observation_id": "ev-geo-012-o01",
+      "observed_from": "2026-11-01T05:50:00Z",
+      "observed_until": "2026-11-01T06:35:00Z",
+      "subject": "subject-bravo",
+      "x": 358.3,
+      "y": 190.8
+    },
+    {
+      "observation_id": "ev-geo-012-o02",
+      "observed_from": "2026-11-01T08:10:00Z",
+      "observed_until": "2026-11-01T09:40:00Z",
+      "subject": "unidentified-vehicle-VG",
+      "x": 125.4,
+      "y": 186.8
+    },
+    {
+      "observation_id": "ev-geo-012-o03",
+      "observed_from": "2026-11-01T13:10:00Z",
+      "observed_until": "2026-11-01T13:30:00Z",
+      "subject": "subject-bravo",
+      "x": 108.5,
+      "y": 384.2
+    },
+    {
+      "observation_id": "ev-geo-012-o04",
+      "observed_from": "2026-11-02T17:00:00Z",
+      "observed_until": "2026-11-02T19:00:00Z",
+      "subject": "subject-foxtrot",
+      "x": 148.5,
+      "y": 352.1
+    },
+    {
+      "observation_id": "ev-geo-012-o05",
+      "observed_from": "2026-11-04T07:00:00Z",
+      "observed_until": "2026-11-04T08:30:00Z",
+      "subject": "subject-echo",
+      "x": 176.2,
+      "y": 78.6
+    },
+    {
+      "observation_id": "ev-geo-012-o06",
+      "observed_from": "2026-11-07T05:10:00Z",
+      "observed_until": "2026-11-07T06:10:00Z",
+      "subject": "unidentified-pedestrian-DV",
+      "x": 545.9,
+      "y": 184.3
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "mast-07",
+  "summary": "Synthetic sightings batch (6 observations).",
+  "synthetic": true
+}

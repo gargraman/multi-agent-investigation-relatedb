@@ -1,25 +1,25 @@
 """Context Service configuration (spec §13.3, ADR-001 R4).
 
-Fails fast at startup on: a missing store path, a missing/short service or caller token, or a
-``RELATE_DURABILITY_MODE`` other than ``full`` (``everysecond``/``snapshot`` silently accept data
-loss, ADR-001 R4).
+Fails fast at startup on: a missing store path, a missing/short service or caller token, a
+missing/short ``NEXUS_TASK_GRANT_SECRET`` (S4b FR-352), or a ``RELATE_DURABILITY_MODE`` other than
+``full`` (``everysecond``/``snapshot`` silently accept data loss, ADR-001 R4).
 """
 
 import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 
 from nexus_shared.config import ServiceSettings
 from nexus_shared.security import ORCHESTRATOR, TokenRegistry, token_env_var
 
 DURABILITY_ENV = "RELATE_DURABILITY_MODE"
 
-# Callers whose bearer tokens this service requires at startup (S2 FR-045; geoint-agent from S3).
-ACCEPTED_CALLERS: tuple[str, ...] = (ORCHESTRATOR, "sigint-agent", "geoint-agent")
+# Callers whose bearer tokens this service requires at startup (S2 FR-045; geoint-agent from S3;
+# analysis-agent from S4b: clearance-filtered context, search and assessments, spec §9.5).
+ACCEPTED_CALLERS: tuple[str, ...] = (ORCHESTRATOR, "sigint-agent", "geoint-agent", "analysis-agent")
 # Callers whose tokens are accepted when configured, but not required.
-# TODO(S4): analysis-agent (search/assessments/context with clearance filtering, spec §9.5).
 OPTIONAL_CALLERS: tuple[str, ...] = ()
 
 
@@ -45,8 +45,19 @@ class ContextServiceSettings(ServiceSettings):
     relate_flush_interval_s: float = Field(
         default=30.0, gt=0, description="Seconds between lane checkpoints (ADR-001 R2)."
     )
+    policy_path: Path | None = Field(
+        default=None,
+        description="Overrides the shipped config/policy.yaml (tests, ops); None uses the package.",
+    )
     relate_durability_mode: str | None = Field(
         default=None, description="Mirrors RELATE_DURABILITY_MODE; only unset or 'full'."
+    )
+    # S4b FR-350/352: verifies the analysis task grant. Required (fail closed, like the bearer
+    # tokens and the same 32-char floor); never logged (SecretStr masks it in repr).
+    task_grant_secret: SecretStr = Field(
+        min_length=32,
+        validation_alias=AliasChoices("NEXUS_TASK_GRANT_SECRET", "task_grant_secret"),
+        description="HMAC-SHA256 key of the analysis task grant (NEXUS_TASK_GRANT_SECRET).",
     )
 
     @field_validator("relate_durability_mode")

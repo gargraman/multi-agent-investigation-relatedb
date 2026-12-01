@@ -47,6 +47,8 @@ class ErrorCode(StrEnum):
     INTERNAL_ERROR = "internal_error"
     INVESTIGATION_TERMINAL = "investigation_terminal"
     FORBIDDEN = "forbidden"
+    # Added in S4b
+    NO_FINDINGS = "no_findings"
 
 
 class ErrorCategory(StrEnum):
@@ -85,5 +87,6 @@ CATEGORY_BY_CODE: dict[ErrorCode, ErrorCategory] = {
     ErrorCode.INVESTIGATION_TERMINAL: ErrorCategory.CONFLICT,
     # No auth category exists; a 403 is an access-policy denial.
     ErrorCode.FORBIDDEN: ErrorCategory.POLICY,
+    ErrorCode.NO_FINDINGS: ErrorCategory.VALIDATION,
 }
 """Every code has exactly one category (tested exhaustively)."""

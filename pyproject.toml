@@ -60,6 +60,7 @@ testpaths = [
     "nodes/analysis-node/tests",
     "context-service/tests",
     "tests/infra",
+    "tests/e2e",
 ]
 # importlib mode: several members have identically named test modules (test_import.py).
 addopts = ["--import-mode=importlib", "-ra", "--strict-markers"]
@@ -68,3 +69,5 @@ markers = [
     "slow: real-time test (wall-clock assertion); still part of the default run",
 ]
 asyncio_default_fixture_loop_scope = "function"
+# A hung test dumps every thread's stack after 120 s instead of hanging silently (S4b review I1).
+faulthandler_timeout = 120

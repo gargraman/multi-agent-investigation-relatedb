@@ -84,7 +84,9 @@ def _assert_round_trip(model: type, raw: str, *, added_defaults: dict[str, Any])
 
 
 def test_task_request_example_round_trips() -> None:
-    _assert_round_trip(TaskRequest, TASK_REQUEST, added_defaults={})
+    _assert_round_trip(
+        TaskRequest, TASK_REQUEST, added_defaults={"missing_sources": [], "task_grant": None}
+    )
 
 
 def test_task_result_example_round_trips() -> None:

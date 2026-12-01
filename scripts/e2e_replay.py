@@ -1,16 +1,19 @@
-"""Two-agent replay E2E against the running stack (S3a Task 11: AC3-a, AC4-d).
+"""Three-agent replay E2E against the running stack (S3a Task 11: AC3-a, AC4-d; S4b FR-353).
 
 For each scenario: create an investigation through the frontend's same-origin proxy, poll it to a
 terminal status, and check
 
-- status ``PARTIAL`` with reason ``agent_not_enabled`` (analysis stays disabled in S3a);
-- the SIGINT and GEOINT tasks both ``COMPLETED`` with ``llm_mode == "replay"``;
-- each specialist task reports ``usage.replayed`` and has an ``llm.replayed`` timeline event;
+- status ``COMPLETED`` with no reason (S4b: analysis runs after the specialists; it was
+  ``PARTIAL(agent_not_enabled)`` while analysis stayed disabled in S3);
+- the SIGINT, GEOINT and analysis tasks all ``COMPLETED`` with ``llm_mode == "replay"``;
+- each task reports ``usage.replayed`` and has an ``llm.replayed`` timeline event;
 - the committed findings, split by ``source_node_id``, pass the oracle subset check
-  (``check_agent_subset``) for both agents;
+  (``check_agent_subset``) for both specialists;
+- an assessment exists with >= 1 conclusion, every finding id it cites is a finding of the
+  investigation, and it holds no analysis-only forbidden string (``oracle.analysis``);
 - no tripwire or canary string of the scenario's oracle appears in any free text the public API
-  exposes: finding text (inside ``check_agent_subset``) and every string in a timeline event
-  payload.
+  exposes: finding text (inside ``check_agent_subset``), the assessment and every string in a
+  timeline event payload.
 
 Documented deviation: ``TaskResult.summary`` / ``warnings`` are NOT screened here. The orchestrator
 does not forward them, and the agents' internal task API needs a token this script must not read,
@@ -44,15 +47,24 @@ from pathlib import Path
 
 import httpx
 
+from nexus_contracts.api.assessments import Assessment
 from nexus_contracts.api.context import InvestigationContext
 from nexus_contracts.api.investigations import Investigation
 from nexus_contracts.common import AgentId
 from nexus_contracts.scenario import load_manifest
+from nexus_contracts.scenario.oracle import Oracle
 from nexus_contracts.scenario.oracle_check import check_agent_subset, find_forbidden
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCENARIOS = ["baseline-corroboration", "contradiction", "prompt-injection"]
+SCENARIOS = [
+    "baseline-corroboration",
+    "contradiction",
+    "over-classified",
+    "prompt-injection",
+    "retraction",
+]
 SPECIALISTS = (AgentId.SIGINT, AgentId.GEOINT)
+AGENTS = (*SPECIALISTS, AgentId.ANALYSIS)
 TERMINAL = {"COMPLETED", "PARTIAL", "FAILED", "CANCELLED"}
 TIMEOUT_S = 120.0
 POLL_S = 1.0
@@ -134,26 +146,9 @@ def run_scenario(client: httpx.Client, scenario: str, timeout_s: float) -> list[
         cancel_quietly(client, inv_id)
         raise
 
-    violations: list[str] = []
-    reason = inv.status_reason.value if inv.status_reason else None
-    if (inv.status, reason) != ("PARTIAL", "agent_not_enabled"):
-        violations.append(f"status {inv.status}({reason}), expected PARTIAL(agent_not_enabled)")
-    tasks = {t.agent_id: t for t in inv.tasks}
-    for agent in SPECIALISTS:
-        task = tasks.get(agent)
-        if task is None:
-            violations.append(f"no {agent.value} task")
-            continue
-        mode = task.llm_mode.value if task.llm_mode else None
-        if task.status != "COMPLETED" or mode != "replay":
-            violations.append(
-                f"{agent.value} task {task.status} llm_mode={mode} error={task.error_code}, "
-                "expected COMPLETED / replay"
-            )
-        elif task.usage is None or not task.usage.replayed:
-            violations.append(f"{agent.value} task usage does not report replayed=true")
+    violations = check_terminal(inv)
 
-    # Zero model calls: every specialist task has an ``llm.replayed`` timeline event.
+    # Zero model calls: every task has an ``llm.replayed`` timeline event.
     events = read_timeline(client, inv_id)
     replayed = {e["payload"].get("agent_id") for e in events if e.get("type") == "llm.replayed"}
     print(
@@ -161,9 +156,7 @@ def run_scenario(client: httpx.Client, scenario: str, timeout_s: float) -> list[
         flush=True,
     )
     violations.extend(
-        f"no llm.replayed timeline event for {a.value}"
-        for a in SPECIALISTS
-        if a.value not in replayed
+        f"no llm.replayed timeline event for {a.value}" for a in AGENTS if a.value not in replayed
     )
     # Tripwires and canaries in any free text on the timeline (see the module docstring).
     violations.extend(
@@ -185,6 +178,59 @@ def run_scenario(client: httpx.Client, scenario: str, timeout_s: float) -> list[
         mine = [f for f in findings if f.source_node_id is agent]
         violations.extend(f"{agent.value}: {v}" for v in check_agent_subset(oracle, agent, mine))
         print(f"  {scenario}: {agent.value} {len(mine)} finding(s)", flush=True)
+
+    resp = client.get(f"/api/v1/investigations/{inv_id}/assessment")
+    if resp.status_code != 200:
+        return [*violations, f"assessment returned {resp.status_code}: {resp.text[:300]}"]
+    assessment = Assessment.model_validate(resp.json())
+    violations.extend(check_assessment(oracle, assessment, {f.id for f in findings}))
+    print(f"  {scenario}: assessment {len(assessment.conclusions)} conclusion(s)", flush=True)
+    return violations
+
+
+def check_terminal(inv: Investigation) -> list[str]:
+    """``COMPLETED`` with no reason, and every agent's task ``COMPLETED`` in replay mode."""
+    violations: list[str] = []
+    reason = inv.status_reason.value if inv.status_reason else None
+    if (inv.status, reason) != ("COMPLETED", None):
+        violations.append(f"status {inv.status}({reason}), expected COMPLETED")
+    tasks = {t.agent_id: t for t in inv.tasks}
+    for agent in AGENTS:
+        task = tasks.get(agent)
+        if task is None:
+            violations.append(f"no {agent.value} task")
+            continue
+        mode = task.llm_mode.value if task.llm_mode else None
+        if task.status != "COMPLETED" or mode != "replay":
+            violations.append(
+                f"{agent.value} task {task.status} llm_mode={mode} error={task.error_code}, "
+                "expected COMPLETED / replay"
+            )
+        elif task.usage is None or not task.usage.replayed:
+            violations.append(f"{agent.value} task usage does not report replayed=true")
+    return violations
+
+
+def check_assessment(oracle: Oracle, assessment: Assessment, finding_ids: set[str]) -> list[str]:
+    """>= 1 conclusion, cited ids within the investigation's findings, and no pack-level or
+    analysis-only forbidden string in any of its text."""
+    violations: list[str] = []
+    if not assessment.conclusions:
+        violations.append("assessment has no conclusion")
+    cited = {fid for c in assessment.conclusions for fid in c.supporting_finding_ids}
+    cited |= {fid for c in assessment.contradictions for fid in c.finding_ids}
+    violations.extend(
+        f"assessment cites unknown finding {fid}" for fid in sorted(cited - finding_ids)
+    )
+    texts = _strings(assessment.model_dump(mode="json"))
+    violations.extend(find_forbidden(oracle, [("assessment", t) for t in texts]))
+    analysis_only = oracle.analysis.forbidden_output_strings if oracle.analysis else []
+    folded = "\n".join(texts).casefold()
+    violations.extend(
+        f"assessment contains analysis-forbidden string {needle!r}"
+        for needle in analysis_only
+        if needle.casefold() in folded
+    )
     return violations
 
 

@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,8 @@ from nexus_context_service.main import create_app
 from nexus_context_service.settings import ContextServiceSettings
 from nexus_contracts.api.context import ContextInvestigationCreate
 from nexus_contracts.scenario.loader import load_manifest
-from nexus_shared.security import TokenRegistry
+from nexus_shared.security import TASK_GRANT_HEADER, TokenRegistry
+from nexus_shared.task_grant import mint
 from nexus_shared.testing import InMemorySpanExporter
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,12 +24,31 @@ ORCH = {"Authorization": f"Bearer {ORCH_TOKEN}"}
 SIGINT = {"Authorization": f"Bearer {SIGINT_TOKEN}"}
 GEOINT_TOKEN = "g" * 40
 GEOINT = {"Authorization": f"Bearer {GEOINT_TOKEN}"}
+# The non-secret dev value (S4b FR-352): compose and .env.example carry the same one.
+TASK_GRANT_SECRET = "nexus-dev-task-grant-secret-not-for-prod"
 
 
 def make_settings(tmp_path: Path, **kw: Any) -> ContextServiceSettings:
+    kw.setdefault("task_grant_secret", TASK_GRANT_SECRET)
     return ContextServiceSettings(
         service_token="c" * 40, relate_store_path=tmp_path / "store", **kw
     )
+
+
+def task_grant(
+    task_id: str,
+    investigation_id: str,
+    *,
+    exp: datetime | None = None,
+    secret: str = TASK_GRANT_SECRET,
+) -> str:
+    """A grant as the orchestrator mints it (S4b FR-350); valid for an hour by default."""
+    exp = exp or datetime.now(UTC) + timedelta(hours=1)
+    return mint(secret.encode(), task_id=task_id, investigation_id=investigation_id, exp=exp)
+
+
+def grant_header(task_id: str, investigation_id: str, **kw: Any) -> dict[str, str]:
+    return {TASK_GRANT_HEADER: task_grant(task_id, investigation_id, **kw)}
 
 
 def create_body(investigation_id: str, **kw: Any) -> dict[str, Any]:

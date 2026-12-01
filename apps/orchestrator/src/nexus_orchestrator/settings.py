@@ -10,20 +10,23 @@ S2 adds the agent registry (S2 spec FR-001, G14):
   Template agents not listed are *skipped* (no task row, listed in ``skipped_agents``; G1).
 - ``NEXUS_AGENT_URLS``: JSON object ``{agent_id: base_url}``. Unknown agent ids fail startup, and
   every enabled agent needs a URL.
+
+S4b adds the analysis phase (FR-310..314, FR-350):
+
+- ``analysis-agent`` can be enabled. It gets no row at start; its task is created once the
+  specialists are done (``workflow/analysis.py``).
+- ``NEXUS_TASK_GRANT_SECRET``: HMAC key of the signed task grant, required (32-char floor, like
+  the bearer tokens) when ``analysis-agent`` is enabled. Never logged (``SecretStr``).
 """
 
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import NoDecode
 
 from nexus_contracts.common import AgentId
 from nexus_shared.config import ServiceSettings
-
-# S2 has no ANALYZING phase: the analysis agent is dispatched only after the specialists (§8.1
-# step 11), which arrives in S4. Enabling it now would dispatch it alongside SIGINT.
-NOT_YET_DISPATCHABLE = frozenset({AgentId.ANALYSIS})
 
 
 class OrchestratorSettings(ServiceSettings):
@@ -91,6 +94,15 @@ class OrchestratorSettings(ServiceSettings):
     reconcile_interval_seconds: float = Field(default=30.0, gt=0)
     cancel_step_timeout_seconds: float = Field(default=1.0, gt=0)
 
+    # -- S4b: analysis phase ---------------------------------------------------------------------
+    # Spec §8.5: analysis task deadline (240 s), capped by the investigation deadline.
+    analysis_deadline_seconds: int = Field(default=240, gt=0)
+    # FR-350: signs the analysis task grant. Required when analysis-agent is enabled.
+    task_grant_secret: Annotated[SecretStr, Field(min_length=32)] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("NEXUS_TASK_GRANT_SECRET", "task_grant_secret"),
+    )
+
     @field_validator("nexus_enabled_agents", mode="before")
     @classmethod
     def _split_agents(cls, value: Any) -> Any:
@@ -102,12 +114,8 @@ class OrchestratorSettings(ServiceSettings):
     def _registry_consistent(self) -> "OrchestratorSettings":
         if len(set(self.nexus_enabled_agents)) != len(self.nexus_enabled_agents):
             raise ValueError("NEXUS_ENABLED_AGENTS contains duplicates")
-        blocked = NOT_YET_DISPATCHABLE & set(self.nexus_enabled_agents)
-        if blocked:
-            raise ValueError(
-                f"NEXUS_ENABLED_AGENTS: {sorted(blocked)} cannot be enabled yet "
-                "(the analysis phase arrives in S4)"
-            )
+        if AgentId.ANALYSIS in self.nexus_enabled_agents and self.task_grant_secret is None:
+            raise ValueError("NEXUS_TASK_GRANT_SECRET is required when analysis-agent is enabled")
         missing = [a.value for a in self.nexus_enabled_agents if a not in self.nexus_agent_urls]
         if missing:
             raise ValueError(f"NEXUS_AGENT_URLS has no URL for enabled agent(s) {missing}")

@@ -117,7 +117,7 @@ class AssessmentSubmission(_AssessmentBody):
     investigation_id: InvestigationId
     attempt: Attempt
     schema_version: str = Field(min_length=1, max_length=64)
-    proposed_edges: list[ProposedEdge] = Field(default_factory=list)
+    proposed_edges: list[ProposedEdge] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def _distinct_edges(self) -> AssessmentSubmission:

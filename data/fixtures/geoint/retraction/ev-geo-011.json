@@ -1,0 +1,18 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-011",
+  "observations": [
+    {
+      "observation_id": "ev-geo-011-o01",
+      "observed_from": "2026-11-11T11:00:00Z",
+      "observed_until": "2026-11-11T13:00:00Z",
+      "subject": "subject-bravo",
+      "x": 318.9,
+      "y": 271.2
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "drone-relay-4",
+  "summary": "Synthetic sighting: one fictional subject dwelling in a single grid cell.",
+  "synthetic": true
+}

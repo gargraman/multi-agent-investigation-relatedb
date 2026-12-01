@@ -79,6 +79,9 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS ix_tasks_investigation ON tasks (investigation_id);
 CREATE INDEX IF NOT EXISTS ix_tasks_status_deadline ON tasks (status, deadline);
+-- S4b (Review Focus 1): at most one analysis task per investigation; attempt 2 reuses the row.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tasks_one_analysis ON tasks (investigation_id)
+    WHERE agent_id = 'analysis-agent';
 
 CREATE TABLE IF NOT EXISTS leader (
     id           INTEGER PRIMARY KEY CHECK (id = 1),

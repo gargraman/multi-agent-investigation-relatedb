@@ -1,0 +1,50 @@
+{
+  "classification": "DEMO-LOW",
+  "evidence_id": "ev-geo-010",
+  "observations": [
+    {
+      "observation_id": "ev-geo-010-o01",
+      "observed_from": "2026-11-08T18:50:00Z",
+      "observed_until": "2026-11-08T19:35:00Z",
+      "subject": "subject-foxtrot",
+      "x": 70.9,
+      "y": 215.3
+    },
+    {
+      "observation_id": "ev-geo-010-o02",
+      "observed_from": "2026-11-09T16:20:00Z",
+      "observed_until": "2026-11-09T18:20:00Z",
+      "subject": "subject-bravo",
+      "x": 119.0,
+      "y": 30.7
+    },
+    {
+      "observation_id": "ev-geo-010-o03",
+      "observed_from": "2026-11-10T21:10:00Z",
+      "observed_until": "2026-11-10T22:40:00Z",
+      "subject": "unidentified-cyclist-UT",
+      "x": 469.6,
+      "y": 142.2
+    },
+    {
+      "observation_id": "ev-geo-010-o04",
+      "observed_from": "2026-11-11T09:00:00Z",
+      "observed_until": "2026-11-11T09:45:00Z",
+      "subject": "subject-alpha",
+      "x": 273.6,
+      "y": 75.1
+    },
+    {
+      "observation_id": "ev-geo-010-o05",
+      "observed_from": "2026-11-13T07:30:00Z",
+      "observed_until": "2026-11-13T08:30:00Z",
+      "subject": "unidentified-cyclist-UT",
+      "x": 533.5,
+      "y": 243.8
+    }
+  ],
+  "schema": "nexus.fixture.geoint.sightings/1",
+  "sensor": "mast-north-11",
+  "summary": "Synthetic sightings batch (5 observations).",
+  "synthetic": true
+}

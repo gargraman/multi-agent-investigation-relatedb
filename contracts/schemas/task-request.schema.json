@@ -1,5 +1,15 @@
 {
   "$defs": {
+    "AgentId": {
+      "description": "Stable agent identifiers (spec \u00a712.2 example: ``sigint-agent``).",
+      "enum": [
+        "sigint-agent",
+        "geoint-agent",
+        "analysis-agent"
+      ],
+      "title": "AgentId",
+      "type": "string"
+    },
     "Classification": {
       "description": "Fictional demo classification levels (spec \u00a79.3).",
       "enum": [
@@ -71,6 +81,14 @@
       "title": "Investigation Id",
       "type": "string"
     },
+    "missing_sources": {
+      "description": "Specialists that did not complete (analysis task only; S4b).",
+      "items": {
+        "$ref": "#/$defs/AgentId"
+      },
+      "title": "Missing Sources",
+      "type": "array"
+    },
     "objective": {
       "maxLength": 2000,
       "minLength": 1,
@@ -82,6 +100,20 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
       "title": "Scenario Id",
       "type": "string"
+    },
+    "task_grant": {
+      "anyOf": [
+        {
+          "maxLength": 2048,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Signed per-task grant for the Context Service (analysis task only; S4b).",
+      "title": "Task Grant"
     },
     "task_id": {
       "pattern": "^tsk_[A-Za-z0-9_-]{1,64}$",

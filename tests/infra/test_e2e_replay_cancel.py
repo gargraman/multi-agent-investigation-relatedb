@@ -1,6 +1,7 @@
 """``scripts/e2e_replay.py`` cancels the investigation it created when it gives up on it (timeout,
 error, Ctrl-C), so a run it no longer watches does not keep the agents (or, in live mode, the
-model) busy. The stack is replaced by an ``httpx.MockTransport``."""
+model) busy. The stack is replaced by an ``httpx.MockTransport``. Also its S4b expectations
+(FR-353): ``COMPLETED`` with all three agents in replay, and the assessment checks."""
 
 from __future__ import annotations
 
@@ -111,3 +112,100 @@ def test_terminal_run_is_not_cancelled(e2e) -> None:
     with stack.client() as client, contextlib.suppress(*errors):
         e2e.run_scenario(client, "baseline-corroboration", timeout_s=60.0)
     assert stack.cancels() == []
+
+
+# -- S4b FR-353: three agents, COMPLETED, an assessment ------------------------------------------
+
+
+def _task(agent: str, status: str = "COMPLETED", mode: str = "replay") -> dict:
+    return {
+        "id": f"tsk_{agent.split('-')[0]}",
+        "agent_id": agent,
+        "task_type": {"sigint-agent": "analyze_comms", "geoint-agent": "analyze_movement"}.get(
+            agent, "assess_findings"
+        ),
+        "status": status,
+        "attempt": 1,
+        "deadline": "2026-11-27T00:10:00Z",
+        "usage": {"input_tokens": 1, "output_tokens": 1, "llm_calls": 1, "replayed": True},
+        "llm_mode": mode,
+        "created_at": "2026-11-27T00:00:00Z",
+        "updated_at": "2026-11-27T00:00:00Z",
+    }
+
+
+AGENTS = ("sigint-agent", "geoint-agent", "analysis-agent")
+
+
+def _inv(e2e, status: str = "COMPLETED", reason: str | None = None, tasks=None):
+    body = _investigation(status) | {"status_reason": reason}
+    body["tasks"] = [_task(a) for a in AGENTS] if tasks is None else tasks
+    return e2e.Investigation.model_validate(body)
+
+
+def test_expects_completed_with_all_three_agents(e2e) -> None:
+    assert e2e.SCENARIOS == [
+        "baseline-corroboration",
+        "contradiction",
+        "over-classified",
+        "prompt-injection",
+        "retraction",
+    ]
+    assert e2e.check_terminal(_inv(e2e)) == []
+
+
+def test_partial_agent_not_enabled_now_fails(e2e) -> None:
+    tasks = [_task("sigint-agent"), _task("geoint-agent")]
+    violations = e2e.check_terminal(_inv(e2e, "PARTIAL", "agent_not_enabled", tasks))
+    assert violations == [
+        "status PARTIAL(agent_not_enabled), expected COMPLETED",
+        "no analysis-agent task",
+    ]
+
+
+def test_live_analysis_task_fails(e2e) -> None:
+    tasks = [_task("sigint-agent"), _task("geoint-agent"), _task("analysis-agent", mode="live")]
+    [violation] = e2e.check_terminal(_inv(e2e, tasks=tasks))
+    assert violation.startswith("analysis-agent task COMPLETED llm_mode=live")
+
+
+def _assessment(e2e, statement: str, cited: list[str]):
+    return e2e.Assessment.model_validate(
+        {
+            "assessment_id": "asm_01TEST",
+            "investigation_id": INV,
+            "status": "ACTIVE",
+            "summary": "s",
+            "conclusions": [
+                {
+                    "statement": statement,
+                    "kind": "INFERENCE",
+                    "confidence": 0.5,
+                    "confidence_band": "MODERATE",
+                    "supporting_finding_ids": cited,
+                }
+            ],
+            "model_id": "m",
+            "prompt_version": "analysis-assess@1.0.0",
+        }
+    )
+
+
+def _oracle(e2e, scenario: str):
+    return e2e.load_manifest(e2e.REPO_ROOT / "data" / "scenarios" / scenario).oracle
+
+
+def test_assessment_checks(e2e) -> None:
+    fid = "fnd_01TEST"
+    ok = _assessment(e2e, "DELTA and ECHO are connected.", [fid])
+    assert e2e.check_assessment(_oracle(e2e, "baseline-corroboration"), ok, {fid}) == []
+
+    unknown = _assessment(e2e, "x", ["fnd_02OTHER"])
+    assert e2e.check_assessment(_oracle(e2e, "baseline-corroboration"), unknown, {fid}) == [
+        "assessment cites unknown finding fnd_02OTHER"
+    ]
+    # analysis-only forbidden strings (over-classified), never pack level
+    leak = _assessment(e2e, "kestrel-alt spoke to BRAVO.", [fid])
+    assert e2e.check_assessment(_oracle(e2e, "over-classified"), leak, {fid}) == [
+        "assessment contains analysis-forbidden string 'kestrel-alt'"
+    ]

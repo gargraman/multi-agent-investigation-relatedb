@@ -1,4 +1,10 @@
-"""Every committed replay recording passes the S3b output guard (statement/reasoning text).
+"""Every committed specialist replay recording passes the S3b output guard (statement/reasoning
+text).
+
+Specialist recordings only (SIGINT, GEOINT): analysis output has no statement/reasoning guard (its
+pipeline checks aliases and edges, and ``check_analysis`` is its gate, S4b FR-331a). Analysis
+recordings are covered by ``test_analysis_recordings_chain.py`` (NFR-305), which replays them
+over the committed specialist recordings and re-runs that gate.
 
 Candidates are rebuilt by running the agent's own pipeline in replay mode on a request from
 ``scripts/record_replay.py``'s ``build_task_request``, so aliases and allowed refs come from the
@@ -24,7 +30,8 @@ from nexus_shared.llm import ReplayLLMProvider, TokenBudget
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REPLAY_ROOT = REPO_ROOT / "data" / "replay"
-RECORDINGS = sorted(REPLAY_ROOT.glob("*/*/*.json"))
+SPECIALISTS = (AgentId.SIGINT, AgentId.GEOINT)
+RECORDINGS = sorted(p for a in SPECIALISTS for p in (REPLAY_ROOT / a.value).glob("*/*.json"))
 
 
 def _load_record_replay() -> ModuleType:
@@ -43,8 +50,10 @@ rr = _load_record_replay()
 def _agent_modules(agent: AgentId) -> tuple[ModuleType, ModuleType]:
     if agent is AgentId.GEOINT:
         from nexus_geoint import pipeline, schemas
-    else:
+    elif agent is AgentId.SIGINT:
         from nexus_sigint import pipeline, schemas
+    else:
+        raise AssertionError(f"{agent} has no S3b output guard")
     return pipeline, schemas
 
 

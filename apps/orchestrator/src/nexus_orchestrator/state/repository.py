@@ -447,6 +447,16 @@ class Repository:
             (tokens, iso(now), investigation_id),
         )
 
+    async def set_assessment_id(
+        self, tx: Transaction, investigation_id: str, assessment_id: str, now: datetime
+    ) -> None:
+        """The analysis task's committed assessment (§8.7 ``investigations.assessment_id``)."""
+        await tx.execute(
+            """UPDATE investigations SET assessment_id = ?, updated_at = ?,
+               version = version + 1 WHERE id = ?""",
+            (assessment_id, iso(now), investigation_id),
+        )
+
     async def set_context_closed(
         self, tx: Transaction, investigation_id: str, closed: bool, now: datetime
     ) -> None:
@@ -495,6 +505,17 @@ class Repository:
         now: datetime,
     ) -> None:
         await self.append_event(tx, investigation_id, event_type, payload, now)
+
+    async def append_retraction_event(
+        self, investigation_id: str, payload: dict[str, Any], now: datetime
+    ) -> TimelineEvent:
+        """One ``evidence.retracted`` timeline row in its own transaction (S4a FR-220). Not
+        part of a workflow transition: the retraction itself is committed at the Context
+        Service, and the timeline only records that it happened."""
+        async with self.db.transaction() as tx:
+            return await self.append_event(
+                tx, investigation_id, TimelineEventType.EVIDENCE_RETRACTED, payload, now
+            )
 
     async def task_records(self, investigation_id: str) -> list[TaskRecord]:
         rows = await self.db.fetchall(
