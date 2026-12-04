@@ -33,3 +33,6 @@ graphify-out/
 
 # Agent git worktrees (Claude Code)
 .claude/worktrees/
+
+# Superpowers scratch (SDD ledgers, brainstorm mockups)
+.superpowers/
