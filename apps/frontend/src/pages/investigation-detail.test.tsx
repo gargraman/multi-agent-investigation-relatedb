@@ -4,12 +4,19 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/api/client";
-import type { AgentId, Investigation, ScenarioSummary, TaskView } from "@/api/types";
+import type { AgentId, Assessment, ContextFinding, Investigation, InvestigationContext, ScenarioSummary, TaskView } from "@/api/types";
 import { InvestigationDetailPage } from "@/pages/investigation-detail";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
-  api: { getInvestigation: vi.fn(), cancelInvestigation: vi.fn(), scenarios: vi.fn(), eventsUrl: vi.fn() },
+  api: {
+    getInvestigation: vi.fn(),
+    cancelInvestigation: vi.fn(),
+    scenarios: vi.fn(),
+    eventsUrl: vi.fn(),
+    findings: vi.fn(),
+    provenance: vi.fn(),
+  },
 }));
 vi.mock("@/hooks/use-investigation-events", () => {
   const stable = { events: [], state: "live" as const };
@@ -62,6 +69,56 @@ function renderPage(search = "") {
 const getInvestigation = vi.mocked(api.getInvestigation);
 const cancelInvestigation = vi.mocked(api.cancelInvestigation);
 const scenarios = vi.mocked(api.scenarios);
+const findings = vi.mocked(api.findings);
+const provenance = vi.mocked(api.provenance);
+
+function finding(over: Partial<ContextFinding> = {}): ContextFinding {
+  return {
+    id: "fnd_sig_1",
+    about: ["ENT-1"],
+    attempt: 1,
+    classification: "DEMO-LOW",
+    confidence: 0.8,
+    confidence_band: "HIGH",
+    created_at: NOW,
+    evidence: [{ evidence_id: "ev-1", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "ACTIVE", summary: "Relay log" }],
+    kind: "OBSERVATION",
+    model_id: "m",
+    prompt_version: "v1",
+    source_node_id: "sigint-agent",
+    statement: "Handle contacted the relay.",
+    status: "ACTIVE",
+    task_id: "tsk_1",
+    valid_from: NOW,
+    valid_until: NOW,
+    ...over,
+  };
+}
+
+function assessment(): Assessment {
+  return {
+    assessment_id: "asm_1",
+    investigation_id: ID,
+    status: "ACTIVE",
+    summary: "The handle used the relay.",
+    max_classification_cited: "DEMO-LOW",
+    model_id: "m",
+    prompt_version: "v1",
+    conclusions: [
+      {
+        statement: "Relay use is likely.",
+        kind: "INFERENCE",
+        confidence: 0.7,
+        confidence_band: "MODERATE",
+        supporting_finding_ids: ["fnd_sig_1"],
+      },
+    ],
+  };
+}
+
+function context(over: Partial<InvestigationContext> = {}): InvestigationContext {
+  return { investigation_id: ID, status: "RUNNING", findings: [], assessment: null, ...over };
+}
 
 function template(agents: AgentId[]): ScenarioSummary {
   return { id: "baseline-corroboration", version: "1", objective: "o", task_count: agents.length, agents, entities: [] };
@@ -72,6 +129,9 @@ beforeEach(() => {
   cancelInvestigation.mockReset();
   scenarios.mockReset();
   scenarios.mockResolvedValue([]);
+  findings.mockReset();
+  findings.mockResolvedValue(context());
+  provenance.mockReset();
 });
 afterEach(cleanup);
 
@@ -253,5 +313,72 @@ describe("investigation detail: tab shell", () => {
     fireEvent.mouseDown(graph);
     fireEvent.click(graph);
     expect(await screen.findByTestId("tab-panel-graph")).toBeTruthy();
+  });
+});
+
+describe("investigation detail: findings, assessment, provenance", () => {
+  it("fetches findings on mount and lists them in the findings tab", async () => {
+    getInvestigation.mockResolvedValue(investigation());
+    findings.mockResolvedValue(context({ findings: [finding(), finding({ id: "fnd_geo_1", status: "DISPUTED" })] }));
+    renderPage();
+
+    const rows = await screen.findAllByTestId("finding-row");
+    expect(rows.map((r) => r.getAttribute("data-finding-id"))).toEqual(["fnd_sig_1", "fnd_geo_1"]);
+    expect(findings).toHaveBeenCalledWith(ID, expect.anything());
+  });
+
+  it("shows a retryable error when findings fail to load", async () => {
+    getInvestigation.mockResolvedValue(investigation());
+    findings.mockRejectedValueOnce(new ApiError({ type: "about:blank", title: "Bad gateway", status: 502, detail: "context unavailable" }));
+    findings.mockResolvedValue(context({ findings: [finding()] }));
+    renderPage();
+
+    const alert = await screen.findByTestId("problem-alert");
+    expect(alert.textContent).toContain("context unavailable");
+    fireEvent.click(within(alert).getByRole("button", { name: /retry/i }));
+    expect(await screen.findByTestId("finding-row")).toBeTruthy();
+  });
+
+  it("a run that ended without an assessment shows the reason and no provenance link", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "PARTIAL", status_reason: "task_lost" }));
+    renderPage("?tab=assessment");
+
+    const empty = await screen.findByTestId("assessment-empty");
+    expect(empty.textContent).toContain("PARTIAL: task_lost");
+    expect(screen.queryAllByTestId("provenance-link")).toHaveLength(0);
+    expect(screen.queryByTestId("provenance-drawer")).toBeNull();
+  });
+
+  it("a live run without an assessment says it is still pending", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "ANALYZING" }));
+    renderPage("?tab=assessment");
+    expect(await screen.findByTestId("assessment-pending")).toBeTruthy();
+  });
+
+  it("a cited finding opens the provenance drawer focused on that finding", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    findings.mockResolvedValue(context({ status: "COMPLETED", findings: [finding()], assessment: assessment() }));
+    provenance.mockResolvedValue({
+      assessment_id: "asm_1",
+      findings: [
+        {
+          finding_id: "fnd_sig_1",
+          source_agent_id: "sigint-agent",
+          status: "ACTIVE",
+          classification: "DEMO-LOW",
+          evidence: [{ evidence_id: "ev-1", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "ACTIVE" }],
+        },
+      ],
+    });
+    Element.prototype.scrollIntoView = vi.fn();
+    renderPage("?tab=assessment");
+
+    expect(screen.queryByTestId("provenance-drawer")).toBeNull();
+    fireEvent.click(await screen.findByTestId("provenance-link"));
+
+    const drawer = await screen.findByTestId("provenance-drawer");
+    const row = await within(drawer).findByTestId("provenance-finding");
+    expect(row.getAttribute("data-focused")).toBe("true");
+    expect(provenance).toHaveBeenCalledWith("asm_1", expect.anything());
   });
 });

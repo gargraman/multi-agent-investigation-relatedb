@@ -1,5 +1,5 @@
 import { ArrowClockwise, Prohibit, Robot } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useParams } from "react-router";
 
 import { api, ApiError } from "@/api/client";
@@ -8,11 +8,15 @@ import type {
   AgentId,
   Investigation,
   InvestigationCancelResponse,
+  InvestigationContext,
   InvestigationStatus,
   TaskView,
   TimelineEvent,
 } from "@/api/types";
 import { ConnectionBadge } from "@/components/connection-badge";
+import { AssessmentTab } from "@/components/detail/assessment-tab";
+import { FindingsTab } from "@/components/detail/findings-tab";
+import { ProvenanceDrawer } from "@/components/detail/provenance-drawer";
 import { ProblemAlert } from "@/components/problem-alert";
 import { StatusBadge } from "@/components/status-badge";
 import { TaskChip } from "@/components/task-chip";
@@ -31,7 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DETAIL_TABS, useDetailTab, type DetailTab } from "@/hooks/use-detail-tab";
 import { useInvestigationEvents } from "@/hooks/use-investigation-events";
-import { useResource } from "@/hooks/use-resource";
+import { useResource, type Resource } from "@/hooks/use-resource";
 import { taskChipState } from "@/lib/task-state";
 import { formatDateTime, formatTime } from "@/lib/utils";
 
@@ -45,11 +49,24 @@ function InvestigationDetail({ id }: { id: string }) {
   // Re-read the investigation whenever a state change lands, so header + tasks stay current.
   const changeCount = events.filter((e) => e.type.endsWith("status_changed")).length;
   const inv = useResource((s) => api.getInvestigation(id, s), [id, changeCount]);
+  // Findings and the assessment come from one read. Refetch on mount and whenever the stream reports
+  // something that can change them (state changes, a late result, a retraction).
+  const dataVersion = events.filter((e) => CONTEXT_EVENTS.has(e.type)).length;
+  const context = useResource((s) => api.findings(id, s), [id, dataVersion]);
   // The scenario template gives the full agent list, so agents with no task row yet render as WAITING.
   // Best effort: without it the chips fall back to the task rows alone.
   const scenarios = useResource((s) => api.scenarios(s), []);
   // A successful cancel returns the new status; hold it so the page does not wait for the next refresh.
   const [cancelledStatus, setCancelledStatus] = useState<InvestigationStatus | null>(null);
+  // The page owns the provenance drawer so any trigger (assessment citation, story card) can open it.
+  const [provenance, setProvenance] = useState<{ open: boolean; focusFindingId: string | null }>({
+    open: false,
+    focusFindingId: null,
+  });
+  const openProvenance = useCallback(
+    (findingId?: string) => setProvenance({ open: true, focusFindingId: findingId ?? null }),
+    [],
+  );
 
   if (inv.state === "loading" && !inv.data) return <DetailSkeleton />;
   if (inv.state === "error" && !inv.data) {
@@ -74,21 +91,46 @@ function InvestigationDetail({ id }: { id: string }) {
     inv.reload();
   };
 
+  const runEnded = TERMINAL.includes(status);
+  // status_reason belongs to the status the server last reported; a newer streamed status has none yet.
+  const endedReason = runEnded
+    ? status === data.status && data.status_reason
+      ? `${status}: ${data.status_reason}`
+      : status
+    : undefined;
+  const assessment = context.data?.assessment ?? null;
+
   return (
     <div className="grid gap-8">
       <Header inv={data} status={status} onCancelled={onCancelled} onStale={inv.reload} />
-      {/* Story card slot (FR-520): the guided story block mounts here. */}
+      {/* Story card slot (FR-520): the guided story block mounts here. It opens the drawer with openProvenance. */}
       <div data-testid="story-card-slot" />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="grid min-w-0 content-start gap-8">
           <AgentChips inv={data} agents={template?.agents ?? null} terminal={TERMINAL.includes(status)} />
           <Timeline events={events} state={state} />
         </div>
-        <DetailTabs />
+        <DetailTabs context={context} runEnded={runEnded} endedReason={endedReason} onOpenProvenance={openProvenance} />
       </div>
+      {assessment && (
+        <ProvenanceDrawer
+          assessmentId={assessment.assessment_id}
+          open={provenance.open}
+          focusFindingId={provenance.focusFindingId}
+          onOpenChange={(open) => setProvenance((p) => ({ ...p, open }))}
+        />
+      )}
     </div>
   );
 }
+
+/** Stream events after which findings or the assessment may have changed. */
+const CONTEXT_EVENTS: ReadonlySet<string> = new Set([
+  "investigation.status_changed",
+  "task.status_changed",
+  "task.late_result",
+  "evidence.retracted",
+]);
 
 function Header({
   inv,
@@ -317,7 +359,19 @@ const TAB_META: Record<DetailTab, { label: string; hint: string }> = {
   graph: { label: "Graph", hint: "The knowledge graph for this investigation appears here." },
 };
 
-function DetailTabs() {
+type ContextResource = Resource<InvestigationContext> & { reload: () => void };
+
+function DetailTabs({
+  context,
+  runEnded,
+  endedReason,
+  onOpenProvenance,
+}: {
+  context: ContextResource;
+  runEnded: boolean;
+  endedReason: string | undefined;
+  onOpenProvenance: (findingId: string) => void;
+}) {
   const { tab, evidenceId, entityId, open } = useDetailTab();
   return (
     <Tabs
@@ -341,10 +395,51 @@ function DetailTabs() {
       </TabsList>
       {DETAIL_TABS.map((t) => (
         <TabsContent key={t} value={t} data-testid={`tab-panel-${t}`}>
-          <TabPlaceholder hint={TAB_META[t].hint} />
+          {t === "findings" ? (
+            <ContextPanel context={context}>
+              {(c) => <FindingsTab findings={c.findings ?? []} runEnded={runEnded} />}
+            </ContextPanel>
+          ) : t === "assessment" ? (
+            <ContextPanel context={context}>
+              {(c) => <AssessmentTab assessment={c.assessment ?? null} reason={endedReason} onOpenProvenance={onOpenProvenance} />}
+            </ContextPanel>
+          ) : (
+            <TabPlaceholder hint={TAB_META[t].hint} />
+          )}
         </TabsContent>
       ))}
     </Tabs>
+  );
+}
+
+/** Loading skeleton, retryable error, or the data. A failed refresh keeps the last good data and says so. */
+function ContextPanel({
+  context,
+  children,
+}: {
+  context: ContextResource;
+  children: (c: InvestigationContext) => React.ReactNode;
+}) {
+  const retry = (
+    <Button size="sm" variant="outline" onClick={context.reload}>
+      <ArrowClockwise aria-hidden /> Retry
+    </Button>
+  );
+  if (!context.data) {
+    if (context.state === "error") return <ProblemAlert error={context.error} action={retry} />;
+    return (
+      <div className="grid gap-3" aria-busy="true" aria-label="Loading findings">
+        <Skeleton className="h-20" />
+        <Skeleton className="h-20" />
+        <Skeleton className="h-20" />
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-4">
+      {context.state === "error" && <ProblemAlert error={context.error} action={retry} />}
+      {children(context.data)}
+    </div>
   );
 }
 
