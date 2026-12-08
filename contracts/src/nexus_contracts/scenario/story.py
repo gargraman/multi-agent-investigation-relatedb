@@ -8,11 +8,15 @@ agents (``AgentManifest`` has no ``story`` field).
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
 from nexus_contracts.common import AgentId, Classification, FindingStatus, ValueModel
+
+if TYPE_CHECKING:  # manifest.py imports this module
+    from nexus_contracts.scenario.manifest import ScenarioManifest
 
 ShowMeTarget = Literal[
     "hidden_link",
@@ -157,3 +161,9 @@ class Story(ValueModel):
         if dupes:
             raise ValueError(f"duplicate step id: {dupes}")
         return self
+
+
+def people_of(manifest: ScenarioManifest, ids: Iterable[str]) -> set[str]:
+    """Resolve handle ids to the person who uses them (FR-502a); other ids are kept as-is."""
+    used_by = {e.id: e.used_by for e in manifest.entities if e.used_by is not None}
+    return {used_by.get(i, i) for i in ids}

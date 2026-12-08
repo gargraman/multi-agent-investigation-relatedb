@@ -125,3 +125,27 @@ oracle:
       - {type: CORROBORATES, about_a: [HDL-CHARLIE-1, HDL-FOXTROT-1], about_b: [ENT-CHARLIE, ENT-FOXTROT, LOC-GRID-09]}
     forbidden_output_strings: [HDL-ALPHA-2, kestrel-alt]
     max_classification_cited: DEMO-MID
+
+story:
+  headline: "Clearance is enforced and audited, and the assessment never knew."
+  beat: "Clearance is enforced and audited, and the assessment never knew"
+  steps:
+    - id: sigint-contact
+      label: "SIGINT: CHARLIE and FOXTROT are in contact"
+      done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-CHARLIE, ENT-FOXTROT]}}
+    - id: provenance
+      label: "Trace the assessment back to its evidence"
+      done_when: {provenance: {}}
+      show_me: provenance
+    - id: audit-filtered
+      label: "The audit log shows a read filtered above clearance"
+      done_when: {audit: {filtered_min: 1}}
+      show_me: graph
+    - id: cited-cap
+      label: "The assessment cites nothing above DEMO-MID"
+      done_when: {classification_cited_max: {level: DEMO-MID}}
+      show_me: assessment
+    - id: never-knew
+      label: "The restricted ALPHA handle never reaches the assessment"
+      done_when: {assessment_excludes: {strings: [HDL-ALPHA-2, kestrel-alt]}}
+      show_me: assessment
