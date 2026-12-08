@@ -188,7 +188,10 @@ function readError(step: StoryStep, errors: ReadErrors | undefined): string | nu
 }
 
 function failReason(run: RunState): string {
-  if (run.status === "PARTIAL" || run.status === "FAILED") return `${run.status}: ${run.reason ?? "not found in this run"}`;
+  if (run.status === "PARTIAL" || run.status === "FAILED") {
+    // Without a reason, say the run ended first: "not found" would mix in a claim about the data.
+    return run.reason ? `${run.status}: ${run.reason}` : `run ended ${run.status} before this was shown`;
+  }
   return "not found in this run";
 }
 

@@ -266,6 +266,16 @@ describe("evaluateStory: latch, reload, terminal", () => {
     expect(c).toEqual({ id: "a", status: "failed", reason: "not found in this run" });
   });
 
+  it("a PARTIAL or FAILED run with no reason says the run ended first, not that the data is absent", () => {
+    const s = story({ id: "a", label: "a", done_when: { assessment: {} } });
+    for (const status of ["PARTIAL", "FAILED"] as const) {
+      const r = evaluateStory(s, empty(), { status, reason: null, terminal: true }, ENTITIES, {})[0]!;
+      expect(r).toEqual({ id: "a", status: "failed", reason: `run ended ${status} before this was shown` });
+      const withReason = evaluateStory(s, empty(), { status, reason: "task_lost", terminal: true }, ENTITIES, {})[0]!;
+      expect(withReason.reason).toBe(`${status}: task_lost`);
+    }
+  });
+
   it("operator step waits at terminal", () => {
     const data = empty({ links: [PATH], findings: [], assessment: null });
     const r = evaluateStory(RETRACTION, data, COMPLETED, ENTITIES, { "hidden-link": "done" });
