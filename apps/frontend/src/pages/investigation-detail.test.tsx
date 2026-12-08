@@ -28,6 +28,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
     links: vi.fn(),
     contradictions: vi.fn(),
     retract: vi.fn(),
+    audit: vi.fn(),
   },
 }));
 vi.mock("@/hooks/use-investigation-events", () => {
@@ -509,5 +510,93 @@ describe("investigation detail: hidden link, evidence, retraction", () => {
     renderPage("?tab=contradictions&entity=ENT-B");
     await waitFor(() => expect(contradictions).toHaveBeenCalledWith(ID, "ENT-B", expect.anything()));
     expect((screen.getByLabelText("Entity") as HTMLSelectElement).value).toBe("ENT-B");
+  });
+});
+
+describe("investigation detail: story card (FR-510 to FR-515)", () => {
+  const storyTemplate = (): ScenarioSummary => ({
+    ...template(["sigint-agent", "geoint-agent", "analysis-agent"]),
+    entities: [
+      { id: "ENT-ALPHA", type: "PERSON", display_name: "ALPHA" },
+      { id: "ENT-CHARLIE", type: "PERSON", display_name: "CHARLIE" },
+      { id: "ENT-BRAVO", type: "PERSON", display_name: "BRAVO" },
+      { id: "HDL-ALPHA-1", type: "HANDLE", display_name: "kestrel", used_by: "ENT-ALPHA" },
+    ],
+    story: {
+      headline: "Neither agent alone links ALPHA to BRAVO. The graph does.",
+      beat: "Two agents agree, and the graph finds what neither saw",
+      steps: [
+        { id: "sigint-contact", label: "SIGINT: ALPHA and CHARLIE are in contact", done_when: { finding: { source_agent: "sigint-agent", about_all: ["ENT-ALPHA", "ENT-CHARLIE"] } } },
+        { id: "provenance", label: "Trace the assessment back to its evidence", done_when: { provenance: {} }, show_me: "provenance" },
+        { id: "hidden-link", label: "Hidden link ALPHA to CHARLIE to BRAVO", done_when: { hidden_link: { a: "ENT-ALPHA", via: "ENT-CHARLIE", b: "ENT-BRAVO" } }, show_me: "hidden_link" },
+      ],
+    },
+  });
+  const path: HiddenLink = {
+    entity_a: "ENT-ALPHA",
+    via: "ENT-CHARLIE",
+    entity_b: "ENT-BRAVO",
+    disputed: false,
+    sigint_findings: ["fnd_sig_1"],
+    geoint_findings: [],
+    windows: [],
+  };
+
+  it("is not shown when the scenario has no story", async () => {
+    getInvestigation.mockResolvedValue(investigation());
+    scenarios.mockResolvedValue([template(["sigint-agent"])]);
+    renderPage();
+    await screen.findByTestId("investigation-status");
+    await waitFor(() => expect(scenarios).toHaveBeenCalled());
+    expect(screen.queryByTestId("story-card")).toBeNull();
+  });
+
+  it("ticks steps from the page's data, fetches provenance once and wires Show me", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([storyTemplate()]);
+    findings.mockResolvedValue(
+      context({ status: "COMPLETED", findings: [finding({ about: ["HDL-ALPHA-1", "ENT-CHARLIE"] })], assessment: assessment() }),
+    );
+    links.mockResolvedValue([path]);
+    provenance.mockResolvedValue({
+      assessment_id: "asm_1",
+      findings: [
+        {
+          finding_id: "fnd_sig_1",
+          classification: "DEMO-LOW",
+          source_agent_id: "sigint-agent",
+          status: "ACTIVE",
+          evidence: [{ evidence_id: "ev-1", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "ACTIVE" }],
+        },
+      ],
+    } as never);
+    renderPage();
+    const card = await screen.findByTestId("story-card");
+    const stepEl = (id: string) => card.querySelector(`[data-step-id="${id}"]`) as HTMLElement;
+    await waitFor(() => expect(stepEl("provenance").getAttribute("data-step-status")).toBe("done"));
+    expect(stepEl("sigint-contact").getAttribute("data-step-status")).toBe("done");
+    expect(stepEl("hidden-link").getAttribute("data-step-status")).toBe("done");
+    // Findings and links are reused from the page, not re-read for the card.
+    expect(findings).toHaveBeenCalledTimes(1);
+    expect(links).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.audit)).not.toHaveBeenCalled();
+
+    fireEvent.click(within(stepEl("hidden-link")).getByRole("button", { name: /show me/i }));
+    expect(document.activeElement).toBe(screen.getByTestId("hidden-link"));
+    fireEvent.click(within(stepEl("provenance")).getByRole("button", { name: /show me/i }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("fails a step the ended run did not show, with the run's reason", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "PARTIAL", status_reason: "deadline_exceeded" }));
+    scenarios.mockResolvedValue([storyTemplate()]);
+    findings.mockResolvedValue(context({ status: "PARTIAL", findings: [], assessment: null }));
+    renderPage();
+    const card = await screen.findByTestId("story-card");
+    const prov = card.querySelector('[data-step-id="provenance"]') as HTMLElement;
+    await waitFor(() => expect(prov.getAttribute("data-step-status")).toBe("failed"));
+    expect(within(prov).getByText("PARTIAL: deadline_exceeded")).toBeTruthy();
+    expect(within(prov).queryByRole("button")).toBeNull();
+    expect(screen.getByTestId("story-run-note").textContent).toBe("This run ended PARTIAL: deadline_exceeded.");
   });
 });

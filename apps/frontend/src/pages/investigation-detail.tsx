@@ -24,6 +24,7 @@ import { HiddenLinkCallout } from "@/components/detail/hidden-link-callout";
 import { ProvenanceDrawer } from "@/components/detail/provenance-drawer";
 import { ProblemAlert } from "@/components/problem-alert";
 import { StatusBadge } from "@/components/status-badge";
+import { StoryCard } from "@/components/story-card";
 import { TaskChip } from "@/components/task-chip";
 import {
   AlertDialog,
@@ -41,6 +42,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DETAIL_TABS, useDetailTab, type DetailTab } from "@/hooks/use-detail-tab";
 import { useInvestigationEvents } from "@/hooks/use-investigation-events";
 import { useResource, type Resource } from "@/hooks/use-resource";
+import { useStory } from "@/hooks/use-story";
 import { taskChipState } from "@/lib/task-state";
 import { formatDateTime, formatTime } from "@/lib/utils";
 
@@ -115,6 +117,24 @@ function InvestigationDetail({ id }: { id: string }) {
   );
   const openAssessment = useCallback(() => openTab("assessment"), [openTab]);
   const flashIds = useMemo(() => [...(impact?.finding_ids ?? []), ...flashFindingIds], [impact, flashFindingIds]);
+  // Story card inputs. Computed before the early returns so the hook order never changes.
+  const template = scenarios.data?.find((sc) => sc.id === inv.data?.scenario_id) ?? null;
+  const status: InvestigationStatus = cancelledStatus ?? latestStatus(events) ?? inv.data?.status ?? "CREATED";
+  const story = useStory(id, template, {
+    events,
+    status,
+    statusReason: inv.data && inv.data.status === status ? (inv.data.status_reason ?? null) : null,
+    context: context.data,
+    links: links.data,
+  });
+  const storyAssessment = context.data?.assessment ?? null;
+  // FR-503: provenance opens the drawer on the first cited finding. Without an assessment the drawer
+  // is not mounted, so the card hides that Show me instead of offering a dead button.
+  const firstCited = storyAssessment?.conclusions[0]?.supporting_finding_ids[0];
+  const storyOpenProvenance = useMemo(
+    () => (storyAssessment ? () => openProvenance(firstCited) : undefined),
+    [storyAssessment, firstCited, openProvenance],
+  );
 
   if (inv.state === "loading" && !inv.data) return <DetailSkeleton />;
   if (inv.state === "error" && !inv.data) {
@@ -132,8 +152,6 @@ function InvestigationDetail({ id }: { id: string }) {
     );
   }
   const data = inv.data!;
-  const template = scenarios.data?.find((sc) => sc.id === data.scenario_id) ?? null;
-  const status = cancelledStatus ?? latestStatus(events) ?? data.status;
   const onCancelled = (res: InvestigationCancelResponse) => {
     setCancelledStatus(res.status);
     inv.reload();
@@ -154,8 +172,17 @@ function InvestigationDetail({ id }: { id: string }) {
   return (
     <div className="grid gap-8">
       <Header inv={data} status={status} onCancelled={onCancelled} onStale={inv.reload} />
-      {/* Story card slot (FR-520): the guided story block mounts here. It opens the drawer with openProvenance. */}
-      <div data-testid="story-card-slot" />
+      {/* FR-510: the guided story sits above the tabs when the run's scenario has one. */}
+      {template?.story && story && (
+        <StoryCard
+          story={template.story}
+          results={story.results}
+          run={story.run}
+          open={openTab}
+          onOpenProvenance={storyOpenProvenance}
+          onFocusHiddenLink={focusHiddenLink}
+        />
+      )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="grid min-w-0 content-start gap-8">
           <AgentChips inv={data} agents={template?.agents ?? null} terminal={TERMINAL.includes(status)} />
@@ -199,6 +226,16 @@ function InvestigationDetail({ id }: { id: string }) {
       )}
     </div>
   );
+}
+
+/** "Show me" for a hidden-link step: bring the callout into view and move focus to it. */
+function focusHiddenLink() {
+  const el = document.querySelector<HTMLElement>('[data-testid="hidden-link"]');
+  if (!el) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  el.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
 }
 
 /** Stream events after which findings or the assessment may have changed. */
