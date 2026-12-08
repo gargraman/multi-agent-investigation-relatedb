@@ -7,7 +7,7 @@ Env vars (no prefix): ``SERVICE_TOKEN`` (this agent's own token, sent to the Con
 ``NEXUS_TOKEN_ORCHESTRATOR`` (the only token accepted on ``/v1/tasks``; read by
 ``load_token_registry``), ``CONTEXT_SERVICE_URL``, ``SQLITE_PATH``, ``AGENT_MANIFESTS_DIR``,
 ``FIXTURES_DIR``, ``NEXUS_LLM_MODE`` (live|replay, no runtime switch), ``REPLAY_DIR``,
-``NEXUS_REPLAY_LATENCY_MS`` (chaos only, default 0, refused in live mode),
+``NEXUS_REPLAY_LATENCY_MS`` (chaos and demo pacing only, default 0, refused in live mode),
 ``OPENAI_API_KEY`` (required in live mode), ``OPENAI_MODEL_EXTRACT``, ``OPENAI_TIMEOUT_SECONDS``,
 ``OPENAI_MAX_RETRIES``, ``OPENAI_REASONING_EFFORT`` (optional), ``EXTRA_CA_FILE`` (optional).
 
@@ -43,7 +43,7 @@ class AgentSettings(ServiceSettings):
 
     nexus_llm_mode: LlmMode = LlmMode.LIVE
     replay_dir: Path = Path("data/replay")
-    # S3b chaos only: fixed delay after a replay hit. Refused in live mode (see validator).
+    # chaos and demo pacing only; refused in live mode (see validator).
     replay_latency_ms: int = Field(
         default=0,
         ge=0,

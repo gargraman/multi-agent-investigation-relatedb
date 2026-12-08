@@ -1,0 +1,25 @@
+# Demo pacing overlay for `make demo` (S5). Layer it over compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.demo.yaml --env-file .env ...
+#
+# - The three agents replay recorded LLM answers (no OpenAI calls) with a 4 s delay after every
+#   replay hit, so a live audience can watch each step of a task instead of a blur.
+# - Replay output is unchanged by the delay; only timing differs.
+# - Environment only: no mounts, networks, ports or other service keys (see tests/infra).
+#
+# Never layer this over a live-mode stack; it is for demo runs only.
+services:
+  sigint-agent:
+    environment:
+      NEXUS_LLM_MODE: replay
+      NEXUS_REPLAY_LATENCY_MS: "4000"
+
+  geoint-agent:
+    environment:
+      NEXUS_LLM_MODE: replay
+      NEXUS_REPLAY_LATENCY_MS: "4000"
+
+  analysis-agent:
+    environment:
+      NEXUS_LLM_MODE: replay
+      NEXUS_REPLAY_LATENCY_MS: "4000"

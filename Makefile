@@ -7,6 +7,7 @@ UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
 
 .DEFAULT_GOAL := help
 COMPOSE = docker compose -f infrastructure/docker/compose.yaml --env-file .env
+COMPOSE_DEMO = docker compose -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.demo.yaml --env-file .env
 
 
 .PHONY: help sync test lint fmt schemas schemas-check \
@@ -119,8 +120,10 @@ endef
 
 up-obs: ## (S6) core + Grafana LGTM
 	$(call not_implemented,S6)
-demo: ## (S6) up-obs + open UI
-	$(call not_implemented,S6)
+demo: .env ## (S5) paced replay stack for live demos; S6 adds observability
+	$(COMPOSE_DEMO) up -d --build --wait
+	@scripts/check_ready.sh
+	@echo "Demo ready (paced replay): http://localhost:3000"
 demo-replay: ## (S2, Good-to-have) restart agents in replay mode
 	$(call not_implemented,S2)
 backup: ## (S1, Good-to-have) relate clone of the store to ./backups/
