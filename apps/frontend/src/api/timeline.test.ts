@@ -39,6 +39,18 @@ describe("api normalisers (mocked data, not AC2)", () => {
   it("defaults unknown health to DEGRADED and accepts map-shaped components", () => {
     const h = normalizeHealth({ overall: "weird", components: { orchestrator: { status: "OK" } } });
     expect(h.overall).toBe("DEGRADED");
-    expect(h.components[0]).toEqual({ name: "orchestrator", status: "OK", detail: null });
+    expect(h.components[0]).toEqual({ name: "orchestrator", status: "OK", detail: null, llm_mode: null });
+  });
+
+  it("keeps llm_mode for agents and drops unknown values", () => {
+    const h = normalizeHealth({
+      status: "OK",
+      components: [
+        { name: "sigint-agent", status: "OK", llm_mode: "replay" },
+        { name: "osint-agent", status: "OK", llm_mode: "live" },
+        { name: "context-service", status: "OK", llm_mode: "bogus" },
+      ],
+    });
+    expect(h.components.map((c) => c.llm_mode)).toEqual(["replay", "live", null]);
   });
 });

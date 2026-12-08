@@ -1,7 +1,7 @@
 import { Graph } from "@phosphor-icons/react";
 import { NavLink, Outlet } from "react-router";
 
-import { HealthIndicator } from "@/components/health-indicator";
+import { HeaderStatus } from "@/components/header-status";
 import { SyntheticBanner } from "@/components/synthetic-banner";
 import { cn } from "@/lib/utils";
 
@@ -36,9 +36,7 @@ export function AppShell() {
               Investigations
             </NavLink>
           </nav>
-          <div className="ml-auto">
-            <HealthIndicator />
-          </div>
+          <HeaderStatus />
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-6 md:py-8">

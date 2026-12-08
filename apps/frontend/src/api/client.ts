@@ -15,6 +15,7 @@ import type {
   InvestigationCreateRequest,
   InvestigationContext,
   InvestigationPage,
+  LlmMode,
   ProblemDetails,
   Provenance,
   RetractEvidenceRequest,
@@ -102,6 +103,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 /* ---------- health: shape not yet in contracts/, normalise defensively ---------- */
 
+function llmMode(v: unknown): LlmMode | null {
+  return v === "live" || v === "replay" ? v : null;
+}
+
 export function normalizeHealth(body: unknown): SystemHealth {
   const levels: HealthLevel[] = ["OK", "DEGRADED", "DOWN"];
   const rec = isRecord(body) ? body : {};
@@ -116,6 +121,7 @@ export function normalizeHealth(body: unknown): SystemHealth {
     name: str(c.name) ?? str(c.component) ?? str(c.id) ?? "unknown",
     status: String(c.status ?? c.state ?? "unknown"),
     detail: str(c.detail) ?? str(c.message),
+    llm_mode: llmMode(c.llm_mode),
   }));
   return { overall, components };
 }

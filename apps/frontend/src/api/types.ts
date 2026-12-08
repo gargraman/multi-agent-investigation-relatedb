@@ -59,5 +59,8 @@ export type HealthLevel = "OK" | "DEGRADED" | "DOWN";
 /** `GET /api/v1/system/health`, normalised. No schema in contracts/ yet. */
 export interface SystemHealth {
   overall: HealthLevel;
-  components: { name: string; status: string; detail: string | null }[];
+  components: { name: string; status: string; detail: string | null; llm_mode: LlmMode | null }[];
 }
+
+/** Set on agent components only; the orchestrator reports the last mode each agent declared. */
+export type LlmMode = "live" | "replay";
