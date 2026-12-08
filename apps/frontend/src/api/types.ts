@@ -19,7 +19,7 @@ export type { FieldError, ProblemDetails } from "./generated/problem-details";
 export type { Assessment, Conclusion, Contradiction } from "./generated/assessment";
 export type { AuditReadGroup, AuditSummary } from "./generated/audit-summary";
 export type { ContradictionPair } from "./generated/contradiction-pair";
-export type { Graph, GraphEdge, GraphNode } from "./generated/graph";
+export type { Graph, GraphEdge, GraphNode, GraphNodeLabel } from "./generated/graph";
 export type { HiddenLink, HiddenLinkWindow } from "./generated/hidden-link";
 export type {
   ContextEvidenceRef,

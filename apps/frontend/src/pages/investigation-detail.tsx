@@ -1,11 +1,12 @@
 import { ArrowClockwise, Prohibit, Robot } from "@phosphor-icons/react";
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { api, ApiError } from "@/api/client";
 import { latestStatus, summarize } from "@/api/timeline";
 import type {
   AgentId,
+  HiddenLink,
   Investigation,
   InvestigationCancelResponse,
   InvestigationContext,
@@ -46,10 +47,15 @@ import { useStory } from "@/hooks/use-story";
 import { taskChipState } from "@/lib/task-state";
 import { formatDateTime, formatTime } from "@/lib/utils";
 
+// The Graph tab (Cytoscape) is its own chunk: the Detail page's first render never waits on it (NFR-503).
+const GraphTab = lazy(() => import("@/components/detail/graph-tab"));
+
 export function InvestigationDetailPage() {
   const { id = "" } = useParams();
   return <InvestigationDetail key={id} id={id} />;
 }
+
+const NO_LINKS: HiddenLink[] = [];
 
 function InvestigationDetail({ id }: { id: string }) {
   const { events, state } = useInvestigationEvents(id);
@@ -89,11 +95,13 @@ function InvestigationDetail({ id }: { id: string }) {
   const { reload: reloadContext } = context;
   const { reload: reloadLinks } = links;
   const linkCount = links.data?.length ?? 0;
-  /** One call re-reads everything a retraction can change. The graph joins in when the Graph tab lands. */
+  // The graph is read by the Graph tab itself (only while it is open); this counter tells it to read again.
+  const [graphTick, setGraphTick] = useState(0);
+  /** One call re-reads everything a retraction can change: findings, assessment, links and the graph. */
   const refreshAll = useCallback(() => {
     reloadContext(); // findings and the assessment come from one read
     reloadLinks();
-    // Graph refresh hook point (Task 11): reload the graph resource here.
+    setGraphTick((t) => t + 1);
   }, [reloadContext, reloadLinks]);
   const onRetracted = useCallback(
     (res: RetractionImpact) => {
@@ -214,6 +222,8 @@ function InvestigationDetail({ id }: { id: string }) {
             endedReason={endedReason}
             impact={impact}
             highlightIds={flashIds}
+            links={links.data ?? NO_LINKS}
+            graphRefreshKey={dataVersion + graphTick}
             onRetracted={onRetracted}
             onOpenProvenance={openProvenance}
             onOpenFinding={openFinding}
@@ -470,12 +480,12 @@ function AgentChips({ inv, agents, terminal }: { inv: Investigation; agents: Age
   );
 }
 
-const TAB_META: Record<DetailTab, { label: string; hint: string }> = {
-  findings: { label: "Findings", hint: "Committed findings from every agent appear here." },
-  assessment: { label: "Assessment", hint: "The analysis agent's assessment appears here once it is submitted." },
-  contradictions: { label: "Contradictions", hint: "Conflicting findings about an entity appear here." },
-  evidence: { label: "Evidence", hint: "Evidence behind the findings, with retraction, appears here." },
-  graph: { label: "Graph", hint: "The knowledge graph for this investigation appears here." },
+const TAB_META: Record<DetailTab, { label: string }> = {
+  findings: { label: "Findings" },
+  assessment: { label: "Assessment" },
+  contradictions: { label: "Contradictions" },
+  evidence: { label: "Evidence" },
+  graph: { label: "Graph" },
 };
 
 type ContextResource = Resource<InvestigationContext> & { reload: () => void };
@@ -489,6 +499,8 @@ function DetailTabs({
   endedReason,
   impact,
   highlightIds,
+  links,
+  graphRefreshKey,
   onRetracted,
   onOpenProvenance,
   onOpenFinding,
@@ -502,6 +514,8 @@ function DetailTabs({
   endedReason: string | undefined;
   impact: RetractionImpact | null;
   highlightIds: string[];
+  links: HiddenLink[];
+  graphRefreshKey: number;
   onRetracted: (impact: RetractionImpact) => void;
   onOpenProvenance: (findingId: string) => void;
   onOpenFinding: (findingId: string) => void;
@@ -567,7 +581,9 @@ function DetailTabs({
               )}
             </ContextPanel>
           ) : (
-            <TabPlaceholder hint={TAB_META[t].hint} />
+            <Suspense fallback={<GraphFallback />}>
+              <GraphTab investigationId={investigationId} links={links} refreshKey={graphRefreshKey} />
+            </Suspense>
           )}
         </TabsContent>
       ))}
@@ -606,10 +622,12 @@ function ContextPanel({
   );
 }
 
-function TabPlaceholder({ hint }: { hint: string }) {
+/** Shown while the graph chunk downloads. */
+function GraphFallback() {
   return (
-    <div className="flex gap-3 rounded-md border border-dashed border-border px-4 py-6">
-      <p className="text-sm text-muted-foreground">{hint}</p>
+    <div className="grid gap-3" aria-busy="true" aria-label="Loading graph" data-testid="graph-loading">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-[26rem]" />
     </div>
   );
 }

@@ -26,6 +26,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
     findings: vi.fn(),
     provenance: vi.fn(),
     links: vi.fn(),
+    graph: vi.fn(),
     contradictions: vi.fn(),
     retract: vi.fn(),
     audit: vi.fn(),
@@ -330,10 +331,13 @@ describe("investigation detail: tab shell", () => {
     getInvestigation.mockResolvedValue(investigation());
     renderPage();
 
+    vi.mocked(api.graph).mockResolvedValue({ nodes: [], edges: [] });
     const graph = await screen.findByRole("tab", { name: "Graph" });
     fireEvent.mouseDown(graph);
     fireEvent.click(graph);
     expect(await screen.findByTestId("tab-panel-graph")).toBeTruthy();
+    // The lazy chunk loads, then the empty graph is explained.
+    expect(await screen.findByTestId("graph-empty")).toBeTruthy();
   });
 });
 
