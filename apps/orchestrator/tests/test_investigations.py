@@ -252,7 +252,8 @@ async def test_scenarios_list_exposes_metadata_only(make_app) -> None:
     by_id = {s["id"]: s for s in body["items"]}
     assert {"baseline-corroboration", "contradiction", "prompt-injection"} <= set(by_id)
     s = by_id[SCENARIO]
-    assert set(s) == {"id", "version", "objective", "task_count"}
+    assert set(s) == {"id", "version", "objective", "task_count", "agents", "story", "entities"}
+    assert "oracle" not in s
     assert s["task_count"] == 3 and s["version"] == "1.0.0"
 
 

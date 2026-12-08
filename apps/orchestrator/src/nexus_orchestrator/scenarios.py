@@ -11,25 +11,13 @@ import asyncio
 import logging
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
+from nexus_contracts.api.scenarios import ScenarioEntity, ScenarioList, ScenarioSummary
 from nexus_contracts.scenario.loader import MANIFEST_FILENAME, load_manifest
 from nexus_contracts.scenario.manifest import ScenarioManifest
 
 log = logging.getLogger(__name__)
-
-
-class ScenarioSummary(BaseModel):
-    """``GET /api/v1/scenarios`` item. Metadata only: no entities, evidence or oracle."""
-
-    id: str
-    version: str
-    objective: str
-    task_count: int
-
-
-class ScenarioList(BaseModel):
-    items: list[ScenarioSummary]
 
 
 def _scan(root: Path) -> dict[str, ScenarioManifest]:
@@ -68,6 +56,14 @@ class ScenarioCatalog:
                     version=m.version,
                     objective=m.objective,
                     task_count=len(m.template.tasks),
+                    agents=[t.agent for t in m.template.tasks],
+                    story=m.story,
+                    entities=[
+                        ScenarioEntity(
+                            id=e.id, type=e.type, display_name=e.display_name, used_by=e.used_by
+                        )
+                        for e in m.entities
+                    ],
                 )
                 for m in (await self.all()).values()
             ]

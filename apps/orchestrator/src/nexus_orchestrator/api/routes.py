@@ -37,6 +37,7 @@ from nexus_contracts.api.investigations import (
 )
 from nexus_contracts.api.problem import FieldError, ProblemDetails
 from nexus_contracts.api.retraction import RetractEvidenceRequest, RetractionImpact
+from nexus_contracts.api.scenarios import ScenarioList
 from nexus_contracts.api.states import InvestigationStatus
 from nexus_contracts.common import AssessmentId, InvestigationId, LlmMode, ManifestId
 from nexus_contracts.events.timeline import EvidenceRetractedPayload, TimelineEvent, TimelinePage
@@ -44,7 +45,6 @@ from nexus_orchestrator.api.problems import ProblemError, problem_response, sche
 from nexus_orchestrator.api.runtime import Runtime, get_runtime
 from nexus_orchestrator.delegation.context_client import ProxyRead
 from nexus_orchestrator.pubsub import CLOSE
-from nexus_orchestrator.scenarios import ScenarioList
 from nexus_orchestrator.state.repository import InvalidCursor
 from nexus_orchestrator.workflow.creation import (
     ConcurrencyLimitReached,
