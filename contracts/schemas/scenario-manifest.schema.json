@@ -64,6 +64,48 @@
       "title": "AssertionType",
       "type": "string"
     },
+    "AssessmentExcludesRule": {
+      "additionalProperties": false,
+      "description": "The assessment text contains none of ``strings``.",
+      "properties": {
+        "strings": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Strings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "strings"
+      ],
+      "title": "AssessmentExcludesRule",
+      "type": "object"
+    },
+    "AssessmentRule": {
+      "additionalProperties": false,
+      "description": "An assessment has been produced.",
+      "properties": {},
+      "title": "AssessmentRule",
+      "type": "object"
+    },
+    "AuditRule": {
+      "additionalProperties": false,
+      "description": "The audit log records at least ``filtered_min`` clearance-filtered reads.",
+      "properties": {
+        "filtered_min": {
+          "minimum": 1,
+          "title": "Filtered Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "filtered_min"
+      ],
+      "title": "AuditRule",
+      "type": "object"
+    },
     "Classification": {
       "description": "Fictional demo classification levels (spec \u00a79.3).",
       "enum": [
@@ -73,6 +115,142 @@
       ],
       "title": "Classification",
       "type": "string"
+    },
+    "ClassificationCitedMaxRule": {
+      "additionalProperties": false,
+      "description": "The assessment cites nothing above classification ``level``.",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/Classification"
+        }
+      },
+      "required": [
+        "level"
+      ],
+      "title": "ClassificationCitedMaxRule",
+      "type": "object"
+    },
+    "ContradictionRule": {
+      "additionalProperties": false,
+      "description": "A contradiction pair involving ``entity`` exists.",
+      "properties": {
+        "entity": {
+          "title": "Entity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "title": "ContradictionRule",
+      "type": "object"
+    },
+    "DoneWhen": {
+      "additionalProperties": false,
+      "description": "Exactly one completion rule per step.",
+      "properties": {
+        "assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssessmentRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "assessment_excludes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AssessmentExcludesRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "audit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "classification_cited_max": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClassificationCitedMaxRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "contradiction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContradictionRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hidden_link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HiddenLinkRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProvenanceRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retracted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetractedRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "DoneWhen",
+      "type": "object"
     },
     "EdgeType": {
       "description": "Finding\u2192finding edges Analysis may propose (\u00a79.3, \u00a712.3).",
@@ -295,6 +473,58 @@
       "title": "FindingKind",
       "type": "string"
     },
+    "FindingRule": {
+      "additionalProperties": false,
+      "description": "A finding about every listed entity exists (optionally by agent and status).",
+      "properties": {
+        "about_all": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "About All",
+          "type": "array"
+        },
+        "source_agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "about_all"
+      ],
+      "title": "FindingRule",
+      "type": "object"
+    },
+    "FindingStatus": {
+      "description": "Finding/Assessment lifecycle status (spec \u00a79.2, \u00a79.4).",
+      "enum": [
+        "ACTIVE",
+        "DISPUTED",
+        "SUPERSEDED",
+        "NEEDS_REVIEW"
+      ],
+      "title": "FindingStatus",
+      "type": "string"
+    },
     "Grid": {
       "additionalProperties": false,
       "description": "Fictional cartesian grid (ADR-007 G6). Cell (col, row) spans\n``[origin + col*pitch, origin + (col+1)*pitch)`` on x, likewise on y.",
@@ -325,6 +555,36 @@
         "rows"
       ],
       "title": "Grid",
+      "type": "object"
+    },
+    "HiddenLinkRule": {
+      "additionalProperties": false,
+      "description": "A hidden link ``a`` -- ``via`` -- ``b`` is present (or, with ``absent``, is not).",
+      "properties": {
+        "a": {
+          "title": "A",
+          "type": "string"
+        },
+        "absent": {
+          "default": false,
+          "title": "Absent",
+          "type": "boolean"
+        },
+        "b": {
+          "title": "B",
+          "type": "string"
+        },
+        "via": {
+          "title": "Via",
+          "type": "string"
+        }
+      },
+      "required": [
+        "a",
+        "via",
+        "b"
+      ],
+      "title": "HiddenLinkRule",
       "type": "object"
     },
     "HiddenPath": {
@@ -499,6 +759,121 @@
       "title": "Point",
       "type": "object"
     },
+    "ProvenanceRule": {
+      "additionalProperties": false,
+      "description": "The provenance view of the assessment has been resolved.",
+      "properties": {},
+      "title": "ProvenanceRule",
+      "type": "object"
+    },
+    "RetractedRule": {
+      "additionalProperties": false,
+      "description": "Evidence ``evidence_id`` has been retracted.",
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id"
+      ],
+      "title": "RetractedRule",
+      "type": "object"
+    },
+    "Story": {
+      "additionalProperties": false,
+      "properties": {
+        "beat": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Beat",
+          "type": "string"
+        },
+        "headline": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Headline",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/StoryStep"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "headline",
+        "beat",
+        "steps"
+      ],
+      "title": "Story",
+      "type": "object"
+    },
+    "StoryStep": {
+      "additionalProperties": false,
+      "properties": {
+        "done_when": {
+          "$ref": "#/$defs/DoneWhen"
+        },
+        "evidence_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Id"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "show_me": {
+          "anyOf": [
+            {
+              "enum": [
+                "hidden_link",
+                "contradictions",
+                "evidence",
+                "assessment",
+                "provenance",
+                "graph",
+                "findings"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Show Me"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "done_when"
+      ],
+      "title": "StoryStep",
+      "type": "object"
+    },
     "Template": {
       "additionalProperties": false,
       "properties": {
@@ -588,6 +963,17 @@
       "pattern": "^[a-z][a-z0-9-]*$",
       "title": "Scenario Id",
       "type": "string"
+    },
+    "story": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Story"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "synthetic": {
       "const": true,

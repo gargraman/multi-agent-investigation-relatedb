@@ -40,8 +40,9 @@ def test_agent_manifest_loads_and_matches_the_full_manifest(path: Path) -> None:
     full = ScenarioManifest.model_validate(
         yaml.safe_load((DATA / "scenarios" / path.stem / "manifest.yaml").read_text())
     )
-    assert agent.model_dump() == full.model_dump(exclude={"oracle"})
+    assert agent.model_dump() == full.model_dump(exclude={"oracle", "story"})
     assert "oracle" not in AgentManifest.model_fields
+    assert "story" not in AgentManifest.model_fields
 
 
 def test_agent_manifest_model_rejects_an_oracle_key() -> None:

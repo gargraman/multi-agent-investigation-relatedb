@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nexus_contracts.common import AgentId, Classification, EntityType
 from nexus_contracts.scenario.oracle import EvidencePair, Oracle
+from nexus_contracts.scenario.story import Story
 
 MANIFEST_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
 SHA256_PATTERN = r"^[0-9a-f]{64}$"
@@ -251,10 +252,30 @@ class ScenarioManifest(AgentManifest):
 
     # The full manifest = the agent projection (AgentManifest) plus the oracle.
     oracle: Oracle
+    # Operator-facing guided-demo story (S5). Not part of AgentManifest: agents never see it.
+    story: Story | None = None
 
     @model_validator(mode="after")
     def _validate_oracle(self) -> ScenarioManifest:
         self._check_oracle()
+        return self
+
+    @model_validator(mode="after")
+    def _validate_story(self) -> ScenarioManifest:
+        if self.story is None:
+            return self
+        entity_ids = {e.id for e in self.entities}
+        evidence_ids = {e.id for e in self.evidence}
+        for step in self.story.steps:
+            for ref in step.done_when.entity_refs():
+                if ref not in entity_ids:
+                    raise ValueError(f"story step {step.id}: unknown entity {ref!r}")
+            refs = step.done_when.evidence_refs()
+            if step.evidence_id is not None:
+                refs.append(step.evidence_id)
+            for ref in refs:
+                if ref not in evidence_ids:
+                    raise ValueError(f"story step {step.id}: unknown evidence {ref!r}")
         return self
 
     def _check_oracle(self) -> None:

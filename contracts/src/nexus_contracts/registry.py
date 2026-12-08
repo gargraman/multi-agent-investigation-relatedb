@@ -42,6 +42,7 @@ from nexus_contracts.api.investigations import (
 )
 from nexus_contracts.api.problem import ProblemDetails
 from nexus_contracts.api.retraction import RetractEvidenceRequest, RetractionImpact
+from nexus_contracts.api.scenarios import ScenarioList
 from nexus_contracts.events.timeline import (
     EvidenceRetractedPayload,
     TimelineEvent,
@@ -87,6 +88,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "investigation-cancel-response": InvestigationCancelResponse,
     "timeline-event": TimelineEvent,
     "timeline-page": TimelinePage,
+    "scenario-list": ScenarioList,
     # Scenario pack (§11.3)
     "scenario-manifest": ScenarioManifest,
     "fixture-comms-log": CommsLog,
