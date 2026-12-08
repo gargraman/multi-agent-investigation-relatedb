@@ -86,6 +86,11 @@ function Explorer({ graph, links, investigationId }: { graph: Graph; links: Hidd
   const [themeTick, setThemeTick] = useState(0);
 
   const elements = useMemo(() => toElements(graph, links, investigationId), [graph, links, investigationId]);
+  // Every stream event re-reads the graph (and links), so `elements` gets a new identity even when nothing
+  // changed. The canvas is keyed on its content instead: identical data keeps the same Cytoscape instance,
+  // so a presenter's pan and zoom survive (decision 7: the graph sits still while you point at it).
+  // The elements are plain JSON data, so the signature is also what the canvas is built from.
+  const signature = useMemo(() => JSON.stringify(elements), [elements]);
   const nodesById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
   const highlightIds = useMemo(
     () => new Set(elements.filter((e) => e.data.source === undefined && String(e.classes ?? "").includes("highlight")).map((e) => String(e.data.id))),
@@ -95,14 +100,14 @@ function Explorer({ graph, links, investigationId }: { graph: Graph; links: Hidd
   const selected = selectedId ? (nodesById.get(selectedId) ?? null) : null;
   const selectedUid = selected?.id ?? null;
 
-  // Build the canvas. It is torn down and rebuilt when the elements change, which keeps the layout a pure
-  // function of the data.
+  // Build the canvas. It is torn down and rebuilt only when the elements' content changes, which keeps
+  // the layout a pure function of the data.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const cy = cytoscape({
       container,
-      elements,
+      elements: JSON.parse(signature) as typeof elements,
       style: buildStyle(readPalette()),
       layout: { ...LAYOUT },
       // Read-only: nodes cannot be dragged, so positions never drift. Pan and zoom stay.
@@ -120,7 +125,7 @@ function Explorer({ graph, links, investigationId }: { graph: Graph; links: Hidd
       cy.destroy();
       cyRef.current = null;
     };
-  }, [elements]);
+  }, [signature]);
 
   // Keep the canvas selection in step with the panel (a click on the canvas or a press on the node list).
   useEffect(() => {
@@ -128,7 +133,7 @@ function Explorer({ graph, links, investigationId }: { graph: Graph; links: Hidd
     if (!cy) return;
     cy.elements().unselect();
     if (selectedUid) cy.getElementById(selectedUid).select();
-  }, [elements, selectedUid]);
+  }, [signature, selectedUid]);
 
   // The canvas cannot read CSS variables, so a light/dark switch restyles it explicitly.
   useEffect(() => {

@@ -152,6 +152,21 @@ describe("GraphTab", () => {
     expect(cy.core.destroy).toHaveBeenCalled();
   });
 
+  it("keeps the same canvas (and its pan/zoom) when a refresh returns structurally equal data", async () => {
+    graphApi.mockImplementation(async () => structuredClone(GRAPH));
+    const { rerender } = render(<GraphTab investigationId={INV} links={[{ ...LINK }]} refreshKey={0} />);
+    await screen.findByTestId("graph-explorer");
+    expect(cy.factory).toHaveBeenCalledTimes(1);
+
+    // A stream event bumps refreshKey: a new graph object and a new links array, same content.
+    rerender(<GraphTab investigationId={INV} links={[{ ...LINK }]} refreshKey={1} />);
+    await waitFor(() => expect(graphApi).toHaveBeenCalledTimes(2));
+    rerender(<GraphTab investigationId={INV} links={[{ ...LINK }]} refreshKey={1} />);
+    await act(async () => {});
+    expect(cy.factory).toHaveBeenCalledTimes(1);
+    expect(cy.core.destroy).not.toHaveBeenCalled();
+  });
+
   it("offers a retry on a failed read", async () => {
     graphApi.mockRejectedValueOnce(new ApiError({ type: "about:blank", title: "Boom", status: 500, detail: "down" }));
     graphApi.mockResolvedValueOnce(GRAPH);
