@@ -75,6 +75,24 @@ describe("ContradictionsTab", () => {
     await waitFor(() => expect(contradictions).toHaveBeenCalledWith("inv_1", "ENT-C", expect.anything()));
   });
 
+  it("re-reads the pairs when a finding turns DISPUTED while the tab is open", async () => {
+    contradictions.mockResolvedValueOnce([]).mockResolvedValue([{ finding_a: "fnd_1", finding_b: "fnd_2" }]);
+    const before = [finding("fnd_1", { status: "ACTIVE" }), finding("fnd_2", { status: "ACTIVE" })];
+    const { rerender } = render(<ContradictionsTab investigationId="inv_1" entities={ENTITIES} findings={before} defaultEntityId="ENT-C" />);
+    expect(await screen.findByTestId("contradictions-empty")).toBeTruthy();
+    expect(contradictions).toHaveBeenCalledTimes(1);
+
+    // Analysis marks the pair mid-stream: the page's findings re-read now says DISPUTED.
+    rerender(<ContradictionsTab investigationId="inv_1" entities={ENTITIES} findings={[finding("fnd_1"), finding("fnd_2")]} defaultEntityId="ENT-C" />);
+    await waitFor(() => expect(contradictions).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("contradiction-pair")).toBeTruthy();
+
+    // A findings re-read with the same DISPUTED set does not re-read the pairs.
+    rerender(<ContradictionsTab investigationId="inv_1" entities={ENTITIES} findings={[finding("fnd_1"), finding("fnd_2")]} defaultEntityId="ENT-C" />);
+    await screen.findByTestId("contradiction-pair");
+    expect(contradictions).toHaveBeenCalledTimes(2);
+  });
+
   it("says so when the entity has no contradictions", async () => {
     contradictions.mockResolvedValue([]);
     render(<ContradictionsTab investigationId="inv_1" entities={ENTITIES} findings={[]} />);

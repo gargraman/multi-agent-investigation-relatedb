@@ -37,6 +37,17 @@ export function ContradictionsTab({
   defaultEntityId?: string | null;
 }) {
   const disputed = useMemo(() => disputedEntityIds(findings), [findings]);
+  // The set of DISPUTED findings: when analysis marks (or a retraction clears) a pair mid-stream, the
+  // pairs are re-read, so this tab never says "no contradictions" while the story card ticks one.
+  const disputedVersion = useMemo(
+    () =>
+      findings
+        .filter((f) => f.status === "DISPUTED")
+        .map((f) => f.id)
+        .sort()
+        .join(","),
+    [findings],
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const entityId = picked ?? defaultEntityId ?? disputed[0] ?? entities[0]?.id ?? null;
   // Template entities, plus any disputed entity the template does not name, plus a deep-linked unknown one.
@@ -85,7 +96,14 @@ export function ContradictionsTab({
           )}
         </NativeSelect>
       </div>
-      <PairList key={entityId} investigationId={investigationId} entityId={entityId} entities={entities} findings={findings} />
+      <PairList
+        key={entityId}
+        investigationId={investigationId}
+        entityId={entityId}
+        entities={entities}
+        findings={findings}
+        version={disputedVersion}
+      />
     </div>
   );
 }
@@ -95,13 +113,16 @@ function PairList({
   entityId,
   entities,
   findings,
+  version,
 }: {
   investigationId: string;
   entityId: string;
   entities: readonly ScenarioEntity[];
   findings: ContextFinding[];
+  /** Changes whenever the DISPUTED findings change; a new value re-reads the pairs. */
+  version: string;
 }) {
-  const res = useResource((s) => api.contradictions(investigationId, entityId, s), [investigationId, entityId]);
+  const res = useResource((s) => api.contradictions(investigationId, entityId, s), [investigationId, entityId, version]);
   if (!res.data) {
     if (res.state === "error") {
       return (
