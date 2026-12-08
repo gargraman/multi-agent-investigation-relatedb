@@ -108,14 +108,19 @@ New dependency: `cytoscape` (+ its types), lazy-loaded with the Graph tab. Layou
       - id: sigint-contact
         label: "SIGINT: ALPHA ↔ CHARLIE contact"
         done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-ALPHA, ENT-CHARLIE]}}  # handles resolve to people (FR-502a)
-      - id: geoint-coloc
-        label: "GEOINT: CHARLIE next to BRAVO"
-        done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-CHARLIE, ENT-BRAVO]}}
+      - id: geoint-charlie
+        label: "GEOINT: CHARLIE is placed in a grid cell"
+        done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-CHARLIE]}}
+      - id: geoint-bravo
+        label: "GEOINT: BRAVO is placed in a grid cell"
+        done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-BRAVO]}}
       - id: hidden-link
         label: "Hidden link ALPHA → CHARLIE → BRAVO"
         done_when: {hidden_link: {a: ENT-ALPHA, via: ENT-CHARLIE, b: ENT-BRAVO}}
         show_me: hidden_link
   ```
+
+  Two GEOINT steps, not one co-location step (ruling R2): the oracle's GEOINT findings are per person (one placement each for CHARLIE and BRAVO), so no single finding is about both; adjacency is proven by the hidden-link step.
 
 - **FR-502 Match vocabulary** (exactly one key per `done_when`):
 
