@@ -204,6 +204,20 @@ describe("evaluateStory: one test per rule kind", () => {
     expect(statusOf(evaluateStory(s, empty({ audit: miss }), RUNNING, ENTITIES, {}), "au")).toBe("pending");
   });
 
+  it("audit: a done step carries the filtered count as its on-card detail (counts only, no ids)", () => {
+    const s = story({ id: "au", label: "au", done_when: { audit: { filtered_min: 1 } } });
+    const g = (n: number) => ({ caller: "analysis-agent", outcome: "FILTERED" as const, operation: "read_findings", count: 1, filtered_above_clearance_total: n });
+    const audit = (...ns: number[]): AuditSummary => ({ investigation_id: "inv_1", denied_total: 0, reads: ns.map(g) });
+    const two = evaluateStory(s, empty({ audit: audit(1, 1) }), RUNNING, ENTITIES, {})[0]!;
+    expect(two).toEqual({ id: "au", status: "done", detail: "2 findings filtered above clearance for analysis-agent (audited, counts only)" });
+    const one = evaluateStory(s, empty({ audit: audit(1) }), RUNNING, ENTITIES, {})[0]!;
+    expect(one.detail).toBe("1 finding filtered above clearance for analysis-agent (audited, counts only)");
+    // Not done: no detail, so the card never shows a count it has not proven.
+    expect(evaluateStory(s, empty({ audit: audit(0) }), RUNNING, ENTITIES, {})[0]!.detail).toBeUndefined();
+    // Latched with no audit read held: done, but no count to show.
+    expect(evaluateStory(s, empty(), RUNNING, ENTITIES, { au: "done" })[0]).toEqual({ id: "au", status: "done" });
+  });
+
   it("classification_cited_max: done when the assessment cites at or below the level", () => {
     const s = story({ id: "cl", label: "cl", done_when: { classification_cited_max: { level: "DEMO-MID" } } });
     expect(statusOf(evaluateStory(s, empty({ assessment: assessment({ max_classification_cited: "DEMO-LOW" }) }), RUNNING, ENTITIES, {}), "cl")).toBe("done");

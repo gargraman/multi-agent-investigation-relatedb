@@ -23,6 +23,11 @@ export interface StepResult {
   id: string;
   status: StepStatus;
   reason?: string;
+  /**
+   * Frontend-only, plain text: the data behind a done step, shown on the card so the claim is visible
+   * where it is made (audit steps: the filtered count). Counts only, never finding ids.
+   */
+  detail?: string;
 }
 
 export interface StoryData {
@@ -106,6 +111,15 @@ function auditFiltered(audit: AuditSummary): number {
     .reduce((sum, g) => sum + g.filtered_above_clearance_total, 0);
 }
 
+/** On-card evidence for a done step, from data the card already holds. Counts only. */
+function detailOf(step: StoryStep, data: StoryData): string | undefined {
+  if (step.done_when.audit && data.audit) {
+    const n = auditFiltered(data.audit);
+    if (n > 0) return `${n} finding${n === 1 ? "" : "s"} filtered above clearance for analysis-agent (audited, counts only)`;
+  }
+  return undefined;
+}
+
 /** Whether the step's rule holds on the current data alone (no latch, no history). */
 function matches(step: StoryStep, data: StoryData, entities: readonly ScenarioEntity[]): boolean {
   const dw = step.done_when;
@@ -174,7 +188,9 @@ export function evaluateStory(
 
   const results: StepResult[] = steps.map((s, i) => {
     const done = prior[s.id] === "done" || i < reconstructBefore || matches(s, data, entities);
-    return { id: s.id, status: done ? "done" : "pending" };
+    if (!done) return { id: s.id, status: "pending" };
+    const detail = detailOf(s, data);
+    return detail ? { id: s.id, status: "done", detail } : { id: s.id, status: "done" };
   });
   if (!run.terminal) return results;
 

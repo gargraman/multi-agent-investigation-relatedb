@@ -1,8 +1,8 @@
 /**
  * AC18-p (S5 spec §13): given a completed `over-classified` run: the Graph tab lists a DEMO-HIGH node,
  * the assessment shows the DEMO-MID ceiling, the story card's audit and exclusion steps are done (the
- * audit step reading "filtered above clearance"), and neither HDL-ALPHA-2 nor kestrel-alt appears
- * anywhere in the Assessment tab. Needs a replay-mode stack: `make e2e-ui`.
+ * audit step reading "≥ 1 finding filtered above clearance" with the audited count under it), and neither
+ * HDL-ALPHA-2 nor kestrel-alt appears anywhere in the Assessment tab. Needs a replay-mode stack: `make e2e-ui`.
  */
 import { expect, test } from "@playwright/test";
 
@@ -43,6 +43,10 @@ test("AC18-p: over-classified evidence is filtered, audited and never reaches th
 
   // Story card: audit and exclusion steps proven.
   await waitForStep(page, "audit-filtered", "done");
-  await expect(storyStep(page, "audit-filtered")).toContainText("filtered above clearance");
+  await expect(storyStep(page, "audit-filtered")).toContainText("≥ 1 finding filtered above clearance");
+  // The claim is backed on the card itself: the audited count (counts only, no ids).
+  await expect(storyStep(page, "audit-filtered").getByTestId("story-step-detail")).toHaveText(
+    /^\d+ findings? filtered above clearance for analysis-agent \(audited, counts only\)$/,
+  );
   await waitForStep(page, "never-knew", "done");
 });

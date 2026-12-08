@@ -124,6 +124,11 @@ export function StoryCard({
                 <p id={labelId} className={cn("text-sm [overflow-wrap:anywhere]", status === "pending" && "text-muted-foreground")}>
                   {s.label}
                 </p>
+                {status === "done" && r?.detail && (
+                  <p data-testid="story-step-detail" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {r.detail}
+                  </p>
+                )}
                 <p className="flex flex-wrap gap-x-2 text-xs">
                   <span className={cn("font-medium", meta.className)}>{meta.label}</span>
                   {status === "failed" && r?.reason && <span className="font-mono text-muted-foreground [overflow-wrap:anywhere]">{r.reason}</span>}

@@ -138,7 +138,7 @@ story:
       done_when: {provenance: {}}
       show_me: provenance
     - id: audit-filtered
-      label: "The audit log shows a read filtered above clearance"
+      label: "Audit: ≥ 1 finding filtered above clearance"
       done_when: {audit: {filtered_min: 1}}
       show_me: graph
     - id: cited-cap

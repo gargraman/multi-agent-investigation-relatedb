@@ -91,6 +91,16 @@ describe("StoryCard", () => {
     expect(props.onFocusHiddenLink).toHaveBeenCalledWith({ a: "A", via: "C", b: "B" });
   });
 
+  it("shows a done step's detail under its label, as plain text, and hides it otherwise", () => {
+    const story: Story = { ...STORY, steps: [{ id: "au", label: "Audit: ≥ 1 finding filtered above clearance", done_when: { audit: { filtered_min: 1 } } }] };
+    const detail = "2 findings filtered above clearance for analysis-agent (audited, counts only)";
+    renderCard([{ id: "au", status: "done", detail }], COMPLETED, { story });
+    expect(within(step("au")).getByTestId("story-step-detail").textContent).toBe(detail);
+    cleanup();
+    renderCard([{ id: "au", status: "pending", detail }], { status: "RUNNING", reason: null, terminal: false }, { story });
+    expect(within(step("au")).queryByTestId("story-step-detail")).toBeNull();
+  });
+
   it("maps tab targets and passes the contradiction rule's entity", () => {
     const story: Story = {
       headline: "h",
