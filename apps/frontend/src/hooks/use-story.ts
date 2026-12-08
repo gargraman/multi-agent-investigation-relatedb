@@ -10,6 +10,7 @@ import type {
   Provenance,
   ScenarioEntity,
   ScenarioSummary,
+  Story,
   TimelineEvent,
 } from "@/api/types";
 import {
@@ -32,11 +33,20 @@ function isRefreshEvent(e: TimelineEvent): boolean {
   return e.type === "task.status_changed" && TERMINAL_TASK.has(String(e.payload?.to_state ?? ""));
 }
 
-function retractedIds(events: readonly TimelineEvent[]): Set<string> {
+/**
+ * Retracted evidence ids: every `evidence.retracted` timeline event, plus every evidence ref the
+ * findings read reports as RETRACTED. The second source matters on reload: the SSE history replay
+ * arrives asynchronously, and a fresh findings read already shows the retraction, so the card never
+ * briefly claims "Retract ... to continue" or a failure for a run that was already retracted.
+ */
+function retractedIds(events: readonly TimelineEvent[], context: InvestigationContext | null): Set<string> {
   const out = new Set<string>();
   for (const e of events) {
     const id = e.type === "evidence.retracted" ? e.payload?.evidence_id : undefined;
     if (typeof id === "string" && id) out.add(id);
+  }
+  for (const f of context?.findings ?? []) {
+    for (const ev of f.evidence ?? []) if (ev.status === "RETRACTED" && ev.evidence_id) out.add(ev.evidence_id);
   }
   return out;
 }
@@ -47,6 +57,23 @@ function streamReason(events: readonly TimelineEvent[], status: string): string 
     const e = events[i]!;
     if (e.type === "investigation.status_changed" && e.payload?.to_status === status) {
       return typeof e.payload.reason === "string" && e.payload.reason ? e.payload.reason : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * The evidence whose retraction took a story's hidden link away: set once an `absent` hidden-link
+ * step is done, naming the latest retracted operator step before it. The story itself proved the path
+ * stood before the operator acted (FR-512a), so the page can say "Path removed by ..." after a reload.
+ */
+function removedByOf(story: Story, results: readonly StepResult[], retracted: ReadonlySet<string>): string | null {
+  for (let i = story.steps.length - 1; i >= 0; i--) {
+    const s = story.steps[i]!;
+    if (!s.done_when.hidden_link?.absent || results[i]?.status !== "done") continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const ev = story.steps[j]!.done_when.retracted?.evidence_id;
+      if (ev && retracted.has(ev)) return ev;
     }
   }
   return null;
@@ -68,8 +95,12 @@ export interface StoryInputs {
   statusReason: string | null;
   /** The page's findings + assessment read, reused rather than re-fetched. */
   context: InvestigationContext | null;
+  /** True once `context` answers the latest refresh (useResource `fresh`). */
+  contextFresh: boolean;
   /** The page's I4 links read, reused rather than re-fetched. */
   links: HiddenLink[] | null;
+  /** True once `links` answers the latest refresh (useResource `fresh`). */
+  linksFresh: boolean;
 }
 
 /**
@@ -82,13 +113,13 @@ export function useStory(
   investigationId: string,
   scenario: ScenarioSummary | null,
   inputs: StoryInputs,
-): { results: StepResult[]; run: RunState } | null {
-  const { events, status, statusReason, context, links } = inputs;
+): { results: StepResult[]; run: RunState; removedBy: string | null } | null {
+  const { events, status, statusReason, context, contextFresh, links, linksFresh } = inputs;
   const story = scenario?.story ?? null;
   const entities = scenario?.entities ?? NO_ENTITIES;
   const [prior, setPrior] = useState<Record<string, StepStatus>>({});
 
-  const retracted = useMemo(() => retractedIds(events), [events]);
+  const retracted = useMemo(() => retractedIds(events, context), [events, context]);
   const trigger = useMemo(() => events.filter(isRefreshEvent).length, [events]);
 
   const needed = story ? sourcesNeeded(story, prior) : new Set<keyof StoryData>();
@@ -129,13 +160,15 @@ export function useStory(
     return () => ctrl.abort();
   }, [investigationId, fetchKey, wantsFetch, needAudit, contradictionKey, provenanceFor]);
 
-  // The run only counts as ended for the card once the data reflects the end: the findings read
-  // itself reports a terminal status, links have been read if a step needs them, and this hook's own
-  // reads for the latest event have settled. Otherwise a step could flash failed and then turn done.
+  // The run only counts as ended for the card once every read answers the latest refresh: the
+  // findings read is fresh and itself reports a terminal status, links are fresh if a step needs them
+  // (a refetch keeps the old links on screen, e.g. the path just after a retraction event), and this
+  // hook's own reads for the latest event have settled. Otherwise a step could flash failed, then done.
   const settled =
     context !== null &&
+    contextFresh &&
     TERMINAL.has(context.status) &&
-    (!needed.has("links") || links !== null) &&
+    (!needed.has("links") || (links !== null && linksFresh)) &&
     (!wantsFetch || fetched.key === fetchKey);
   const terminal = TERMINAL.has(status) && settled;
   const reason = streamReason(events, status) ?? statusReason;
@@ -167,6 +200,6 @@ export function useStory(
     }
   }
 
-  if (!results) return null;
-  return { results, run: { status, reason, terminal } };
+  if (!results || !story) return null;
+  return { results, run: { status, reason, terminal }, removedBy: removedByOf(story, results, retracted) };
 }

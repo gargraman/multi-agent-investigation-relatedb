@@ -599,4 +599,53 @@ describe("investigation detail: story card (FR-510 to FR-515)", () => {
     expect(within(prov).queryByRole("button")).toBeNull();
     expect(screen.getByTestId("story-run-note").textContent).toBe("This run ended PARTIAL: deadline_exceeded.");
   });
+
+  it("reload of a retracted run: the link steps' Show me lands on the removed-path callout", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED", scenario_id: "retraction" }));
+    scenarios.mockResolvedValue([
+      {
+        ...template(["sigint-agent", "geoint-agent", "analysis-agent"]),
+        id: "retraction",
+        entities: [],
+        story: {
+          headline: "One source turns out unreliable, and you see exactly what it touched.",
+          beat: "b",
+          steps: [
+            { id: "hidden-link", label: "Hidden link", done_when: { hidden_link: { a: "ENT-ALPHA", via: "ENT-CHARLIE", b: "ENT-BRAVO" } }, show_me: "hidden_link" },
+            { id: "retract-relay", label: "Retract", done_when: { retracted: { evidence_id: "ev-sig-RLY" } }, show_me: "evidence", evidence_id: "ev-sig-RLY" },
+            {
+              id: "link-gone",
+              label: "Gone",
+              done_when: { hidden_link: { a: "ENT-ALPHA", via: "ENT-CHARLIE", b: "ENT-BRAVO", absent: true } },
+              show_me: "hidden_link",
+            },
+          ],
+        },
+      },
+    ]);
+    // A reload: no stream history yet (the events mock is empty), findings show the retracted evidence, no links.
+    findings.mockResolvedValue(
+      context({
+        status: "COMPLETED",
+        findings: [
+          finding({
+            id: "fnd_relay",
+            status: "NEEDS_REVIEW",
+            evidence: [{ evidence_id: "ev-sig-RLY", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "RETRACTED", summary: "Relay log" }],
+          }),
+        ],
+      }),
+    );
+    links.mockResolvedValue([]);
+    renderPage();
+    const card = await screen.findByTestId("story-card");
+    const gone = () => card.querySelector('[data-step-id="link-gone"]') as HTMLElement;
+    await waitFor(() => expect(gone().getAttribute("data-step-status")).toBe("done"));
+    const callout = screen.getByTestId("hidden-link");
+    expect(callout.getAttribute("data-state")).toBe("removed");
+    expect(within(callout).getByText("ev-sig-RLY")).toBeTruthy();
+    fireEvent.click(within(gone()).getByRole("button", { name: /show me/i }));
+    expect(document.activeElement).toBe(callout);
+  });
 });
+

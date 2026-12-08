@@ -125,7 +125,9 @@ function InvestigationDetail({ id }: { id: string }) {
     status,
     statusReason: inv.data && inv.data.status === status ? (inv.data.status_reason ?? null) : null,
     context: context.data,
+    contextFresh: context.fresh,
     links: links.data,
+    linksFresh: links.fresh,
   });
   const storyAssessment = context.data?.assessment ?? null;
   // FR-503: provenance opens the drawer on the first cited finding. Without an assessment the drawer
@@ -166,8 +168,11 @@ function InvestigationDetail({ id }: { id: string }) {
     : undefined;
   const assessment = context.data?.assessment ?? null;
   const entities = template?.entities ?? [];
-  // The path is "removed" once a watched retraction has happened and the re-read shows no link.
-  const removedBy = pathWatch && links.data && links.data.length === 0 ? pathWatch.evidenceId : undefined;
+  // The path is "removed" once a watched retraction has happened and the re-read shows no link. After a
+  // reload there is no watch; the story then supplies it once its "link gone" step is proven, so the
+  // callout (and the step's Show me) still has a panel to land on.
+  const removedBy =
+    links.data && links.data.length === 0 ? (pathWatch?.evidenceId ?? story?.removedBy ?? undefined) : undefined;
 
   return (
     <div className="grid gap-8">
