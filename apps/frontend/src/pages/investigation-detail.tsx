@@ -1,5 +1,5 @@
 import { ArrowClockwise, Prohibit, Robot } from "@phosphor-icons/react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import { api, ApiError } from "@/api/client";
@@ -10,12 +10,17 @@ import type {
   InvestigationCancelResponse,
   InvestigationContext,
   InvestigationStatus,
+  RetractionImpact,
+  ScenarioEntity,
   TaskView,
   TimelineEvent,
 } from "@/api/types";
 import { ConnectionBadge } from "@/components/connection-badge";
 import { AssessmentTab } from "@/components/detail/assessment-tab";
+import { ContradictionsTab } from "@/components/detail/contradictions-tab";
+import { EvidenceTab } from "@/components/detail/evidence-tab";
 import { FindingsTab } from "@/components/detail/findings-tab";
+import { HiddenLinkCallout } from "@/components/detail/hidden-link-callout";
 import { ProvenanceDrawer } from "@/components/detail/provenance-drawer";
 import { ProblemAlert } from "@/components/problem-alert";
 import { StatusBadge } from "@/components/status-badge";
@@ -67,6 +72,49 @@ function InvestigationDetail({ id }: { id: string }) {
     (findingId?: string) => setProvenance({ open: true, focusFindingId: findingId ?? null }),
     [],
   );
+  const detail = useDetailTab();
+  const { open: openTab } = detail;
+  // I4 hidden links. Refetched on the same stream events as the findings, and on every retraction.
+  const links = useResource((s) => api.links(id, s), [id, dataVersion]);
+  // The latest retraction's impact set. Held here, not in the Evidence tab, so other surfaces
+  // (the story card's impact banner) can read it and so it survives switching tabs.
+  const [impact, setImpact] = useState<RetractionImpact | null>(null);
+  // Set only when a retraction lands while a hidden link stands: if the link is gone once links are re-read,
+  // that retraction took the path away. Cleared with the page (this component is keyed by id).
+  const [pathWatch, setPathWatch] = useState<{ evidenceId: string } | null>(null);
+  // Finding rows to flash after a deep link from the callout or the impact panel.
+  const [flashFindingIds, setFlashFindingIds] = useState<string[]>([]);
+  const { reload: reloadContext } = context;
+  const { reload: reloadLinks } = links;
+  const linkCount = links.data?.length ?? 0;
+  /** One call re-reads everything a retraction can change. The graph joins in when the Graph tab lands. */
+  const refreshAll = useCallback(() => {
+    reloadContext(); // findings and the assessment come from one read
+    reloadLinks();
+    // Graph refresh hook point (Task 11): reload the graph resource here.
+  }, [reloadContext, reloadLinks]);
+  const onRetracted = useCallback(
+    (res: RetractionImpact) => {
+      setImpact(res);
+      if (linkCount > 0) setPathWatch({ evidenceId: res.evidence_id });
+      refreshAll();
+    },
+    [linkCount, refreshAll],
+  );
+  const openFinding = useCallback(
+    (findingId: string) => {
+      setFlashFindingIds([findingId]);
+      openTab("findings");
+      // The findings panel mounts on the next commit; scroll to the row once it is there.
+      requestAnimationFrame(() => {
+        const row = Array.from(document.querySelectorAll("[data-finding-id]")).find((el) => el.getAttribute("data-finding-id") === findingId);
+        row?.scrollIntoView?.({ block: "center" });
+      });
+    },
+    [openTab],
+  );
+  const openAssessment = useCallback(() => openTab("assessment"), [openTab]);
+  const flashIds = useMemo(() => [...(impact?.finding_ids ?? []), ...flashFindingIds], [impact, flashFindingIds]);
 
   if (inv.state === "loading" && !inv.data) return <DetailSkeleton />;
   if (inv.state === "error" && !inv.data) {
@@ -99,6 +147,9 @@ function InvestigationDetail({ id }: { id: string }) {
       : status
     : undefined;
   const assessment = context.data?.assessment ?? null;
+  const entities = template?.entities ?? [];
+  // The path is "removed" once a watched retraction has happened and the re-read shows no link.
+  const removedBy = pathWatch && links.data && links.data.length === 0 ? pathWatch.evidenceId : undefined;
 
   return (
     <div className="grid gap-8">
@@ -110,7 +161,33 @@ function InvestigationDetail({ id }: { id: string }) {
           <AgentChips inv={data} agents={template?.agents ?? null} terminal={TERMINAL.includes(status)} />
           <Timeline events={events} state={state} />
         </div>
-        <DetailTabs context={context} runEnded={runEnded} endedReason={endedReason} onOpenProvenance={openProvenance} />
+        <div className="grid min-w-0 content-start gap-6">
+          {links.state === "error" && !links.data && (
+            <ProblemAlert
+              error={links.error}
+              action={
+                <Button size="sm" variant="outline" onClick={links.reload}>
+                  <ArrowClockwise aria-hidden /> Retry
+                </Button>
+              }
+            />
+          )}
+          <HiddenLinkCallout links={links.data ?? []} entities={entities} {...(removedBy ? { removedBy } : {})} onOpenFinding={openFinding} />
+          <DetailTabs
+            investigationId={id}
+            detail={detail}
+            context={context}
+            entities={entities}
+            runEnded={runEnded}
+            endedReason={endedReason}
+            impact={impact}
+            highlightIds={flashIds}
+            onRetracted={onRetracted}
+            onOpenProvenance={openProvenance}
+            onOpenFinding={openFinding}
+            onOpenAssessment={openAssessment}
+          />
+        </div>
       </div>
       {assessment && (
         <ProvenanceDrawer
@@ -362,17 +439,33 @@ const TAB_META: Record<DetailTab, { label: string; hint: string }> = {
 type ContextResource = Resource<InvestigationContext> & { reload: () => void };
 
 function DetailTabs({
+  investigationId,
+  detail,
   context,
+  entities,
   runEnded,
   endedReason,
+  impact,
+  highlightIds,
+  onRetracted,
   onOpenProvenance,
+  onOpenFinding,
+  onOpenAssessment,
 }: {
+  investigationId: string;
+  detail: ReturnType<typeof useDetailTab>;
   context: ContextResource;
+  entities: readonly ScenarioEntity[];
   runEnded: boolean;
   endedReason: string | undefined;
+  impact: RetractionImpact | null;
+  highlightIds: string[];
+  onRetracted: (impact: RetractionImpact) => void;
   onOpenProvenance: (findingId: string) => void;
+  onOpenFinding: (findingId: string) => void;
+  onOpenAssessment: () => void;
 }) {
-  const { tab, evidenceId, entityId, open } = useDetailTab();
+  const { tab, evidenceId, entityId, open } = detail;
   return (
     <Tabs
       value={tab}
@@ -397,11 +490,39 @@ function DetailTabs({
         <TabsContent key={t} value={t} data-testid={`tab-panel-${t}`}>
           {t === "findings" ? (
             <ContextPanel context={context}>
-              {(c) => <FindingsTab findings={c.findings ?? []} runEnded={runEnded} />}
+              {(c) => <FindingsTab findings={c.findings ?? []} highlightIds={highlightIds} runEnded={runEnded} />}
             </ContextPanel>
           ) : t === "assessment" ? (
             <ContextPanel context={context}>
               {(c) => <AssessmentTab assessment={c.assessment ?? null} reason={endedReason} onOpenProvenance={onOpenProvenance} />}
+            </ContextPanel>
+          ) : t === "contradictions" ? (
+            <ContextPanel context={context}>
+              {(c) => (
+                <ContradictionsTab
+                  // A new deep link (?entity=) remounts the tab so the picker follows it.
+                  key={entityId ?? ""}
+                  investigationId={investigationId}
+                  entities={entities}
+                  findings={c.findings ?? []}
+                  defaultEntityId={entityId}
+                />
+              )}
+            </ContextPanel>
+          ) : t === "evidence" ? (
+            <ContextPanel context={context}>
+              {(c) => (
+                <EvidenceTab
+                  investigationId={investigationId}
+                  findings={c.findings ?? []}
+                  investigationTerminal={runEnded}
+                  selectedEvidenceId={evidenceId}
+                  impact={impact}
+                  onRetracted={onRetracted}
+                  onOpenFinding={onOpenFinding}
+                  onOpenAssessment={onOpenAssessment}
+                />
+              )}
             </ContextPanel>
           ) : (
             <TabPlaceholder hint={TAB_META[t].hint} />

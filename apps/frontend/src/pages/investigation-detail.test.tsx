@@ -4,7 +4,16 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/api/client";
-import type { AgentId, Assessment, ContextFinding, Investigation, InvestigationContext, ScenarioSummary, TaskView } from "@/api/types";
+import type {
+  AgentId,
+  Assessment,
+  ContextFinding,
+  HiddenLink,
+  Investigation,
+  InvestigationContext,
+  ScenarioSummary,
+  TaskView,
+} from "@/api/types";
 import { InvestigationDetailPage } from "@/pages/investigation-detail";
 
 vi.mock("@/api/client", async (importOriginal) => ({
@@ -16,6 +25,9 @@ vi.mock("@/api/client", async (importOriginal) => ({
     eventsUrl: vi.fn(),
     findings: vi.fn(),
     provenance: vi.fn(),
+    links: vi.fn(),
+    contradictions: vi.fn(),
+    retract: vi.fn(),
   },
 }));
 vi.mock("@/hooks/use-investigation-events", () => {
@@ -71,6 +83,9 @@ const cancelInvestigation = vi.mocked(api.cancelInvestigation);
 const scenarios = vi.mocked(api.scenarios);
 const findings = vi.mocked(api.findings);
 const provenance = vi.mocked(api.provenance);
+const links = vi.mocked(api.links);
+const contradictions = vi.mocked(api.contradictions);
+const retract = vi.mocked(api.retract);
 
 function finding(over: Partial<ContextFinding> = {}): ContextFinding {
   return {
@@ -132,6 +147,11 @@ beforeEach(() => {
   findings.mockReset();
   findings.mockResolvedValue(context());
   provenance.mockReset();
+  links.mockReset();
+  links.mockResolvedValue([]);
+  contradictions.mockReset();
+  contradictions.mockResolvedValue([]);
+  retract.mockReset();
 });
 afterEach(cleanup);
 
@@ -380,5 +400,114 @@ describe("investigation detail: findings, assessment, provenance", () => {
     const row = await within(drawer).findByTestId("provenance-finding");
     expect(row.getAttribute("data-focused")).toBe("true");
     expect(provenance).toHaveBeenCalledWith("asm_1", expect.anything());
+  });
+});
+
+function hiddenLink(): HiddenLink {
+  return {
+    entity_a: "ENT-A",
+    via: "ENT-C",
+    entity_b: "ENT-B",
+    disputed: false,
+    sigint_findings: ["fnd_sig_1"],
+    geoint_findings: ["fnd_geo_1"],
+    windows: [{ cell_c: "CELL-1", cell_b: "CELL-2", from: "2026-11-25T14:00:00Z", until: "2026-11-25T15:00:00Z" }],
+  };
+}
+
+function entityTemplate(): ScenarioSummary {
+  return {
+    ...template(["sigint-agent"]),
+    entities: [
+      { id: "ENT-A", type: "PERSON", display_name: "Subject ALPHA" },
+      { id: "ENT-C", type: "HANDLE", display_name: "Subject CHARLIE" },
+      { id: "ENT-B", type: "PERSON", display_name: "Subject BRAVO" },
+    ],
+  };
+}
+
+describe("investigation detail: hidden link, evidence, retraction", () => {
+  it("shows the hidden-link callout above the tabs only when links exist", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([entityTemplate()]);
+    links.mockResolvedValue([hiddenLink()]);
+    renderPage();
+    const callout = await screen.findByTestId("hidden-link");
+    expect(callout.textContent).toContain("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+    expect(links).toHaveBeenCalledWith(ID, expect.anything());
+  });
+
+  it("shows no callout while there are no links", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    renderPage();
+    await screen.findByTestId("investigation-status");
+    await waitFor(() => expect(links).toHaveBeenCalled());
+    expect(screen.queryByTestId("hidden-link")).toBeNull();
+  });
+
+  it("retraction refreshes findings and links once, shows the impact and reports the removed path", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([entityTemplate()]);
+    links.mockResolvedValueOnce([hiddenLink()]).mockResolvedValue([]);
+    findings.mockResolvedValueOnce(context({ findings: [finding({ id: "fnd_sig_1" })] }));
+    findings.mockResolvedValue(
+      context({
+        findings: [
+          finding({
+            id: "fnd_sig_1",
+            status: "NEEDS_REVIEW",
+            evidence: [{ evidence_id: "ev-1", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "RETRACTED", summary: "Relay log" }],
+          }),
+        ],
+      }),
+    );
+    retract.mockResolvedValue({ decision_id: "dec_1", evidence_id: "ev-1", finding_ids: ["fnd_sig_1"], assessment_ids: [], assertion_ids: [] });
+    renderPage("?tab=evidence&evidence=ev-1");
+
+    const row = await screen.findByTestId("evidence-row");
+    expect(row.getAttribute("aria-current")).toBe("true");
+    await screen.findByTestId("hidden-link");
+    fireEvent.click(within(row).getByRole("button", { name: "Retract ev-1" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Retract evidence" }));
+
+    await waitFor(() => expect(screen.getByTestId("hidden-link").textContent).toContain("Path removed by retraction of ev-1"));
+    expect(retract).toHaveBeenCalledExactlyOnceWith(ID, "ev-1", undefined);
+    expect(findings).toHaveBeenCalledTimes(2);
+    expect(links).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("retraction-impact").textContent).toContain("ev-1");
+    expect(within(screen.getByTestId("evidence-row")).getByText("RETRACTED")).toBeTruthy();
+  });
+
+  it("a failed retraction shows the problem in the dialog and refreshes nothing", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    findings.mockResolvedValue(context({ findings: [finding()] }));
+    retract.mockRejectedValue(new ApiError({ type: "about:blank", title: "Upstream unavailable", status: 502 }));
+    renderPage("?tab=evidence");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Retract ev-1" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Retract evidence" }));
+
+    expect(await dialog.findByText("Upstream unavailable")).toBeTruthy();
+    expect(findings).toHaveBeenCalledTimes(1);
+    expect(links).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("retraction-impact")).toBeNull();
+  });
+
+  it("keeps Retract disabled until the run is terminal", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "RUNNING" }));
+    findings.mockResolvedValue(context({ findings: [finding()] }));
+    renderPage("?tab=evidence");
+    const button = (await screen.findByRole("button", { name: "Retract ev-1" })) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("contradictions tab opens on the entity named in the URL", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([entityTemplate()]);
+    findings.mockResolvedValue(context({ findings: [finding({ status: "DISPUTED", about: ["ENT-C"] })] }));
+    renderPage("?tab=contradictions&entity=ENT-B");
+    await waitFor(() => expect(contradictions).toHaveBeenCalledWith(ID, "ENT-B", expect.anything()));
+    expect((screen.getByLabelText("Entity") as HTMLSelectElement).value).toBe("ENT-B");
   });
 });
