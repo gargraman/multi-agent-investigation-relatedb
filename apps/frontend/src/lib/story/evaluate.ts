@@ -40,6 +40,15 @@ export interface StoryData {
   audit: AuditSummary | null;
   /** Evidence ids named by `evidence.retracted` timeline events. */
   retracted: Set<string>;
+  /** Problems from the latest failed reads of the card's own sources. A missing entry means no error. */
+  errors?: ReadErrors;
+}
+
+/** Per-source read problems (problem titles). Contradictions are read per entity. */
+export interface ReadErrors {
+  audit?: string;
+  provenance?: string;
+  contradictions?: Record<string, string>;
 }
 
 export interface RunState {
@@ -166,6 +175,18 @@ function matches(step: StoryStep, data: StoryData, entities: readonly ScenarioEn
   return false;
 }
 
+/** The read problem behind a step's source, if its latest read failed: a failed read is not an absence. */
+function readError(step: StoryStep, errors: ReadErrors | undefined): string | null {
+  if (!errors) return null;
+  const dw = step.done_when;
+  if (dw.audit && errors.audit) return `could not read audit: ${errors.audit}`;
+  if (dw.provenance && errors.provenance) return `could not read provenance: ${errors.provenance}`;
+  const entity = dw.contradiction?.entity;
+  const pairs = entity ? errors.contradictions?.[entity] : undefined;
+  if (pairs) return `could not read contradictions: ${pairs}`;
+  return null;
+}
+
 function failReason(run: RunState): string {
   if (run.status === "PARTIAL" || run.status === "FAILED") return `${run.status}: ${run.reason ?? "not found in this run"}`;
   return "not found in this run";
@@ -202,7 +223,7 @@ export function evaluateStory(
     if (run.status === "CANCELLED") return { id: r.id, status: "cancelled" };
     if (waitAt >= 0 && i === waitAt) return { id: r.id, status: "waiting_operator" };
     if (waitAt >= 0 && i > waitAt) return r;
-    return { id: r.id, status: "failed", reason: failReason(run) };
+    return { id: r.id, status: "failed", reason: readError(steps[i]!, data.errors) ?? failReason(run) };
   });
 }
 

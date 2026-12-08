@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import type {
   AuditSummary,
   ContradictionPair,
@@ -18,6 +18,7 @@ import {
   evaluateStory,
   pendingContradictionEntities,
   sourcesNeeded,
+  type ReadErrors,
   type RunState,
   type StepResult,
   type StepStatus,
@@ -86,10 +87,23 @@ function removedPathsOf(story: Story, results: readonly StepResult[], retracted:
 }
 
 interface Fetched {
-  key: string | null;
+  /** The FR-512 refresh (event count) and the assessment the latest completed fetch answered. */
+  trigger: number | null;
+  provenanceFor: string | null;
   audit: AuditSummary | null;
   contradictions: Record<string, ContradictionPair[]>;
   provenance: Provenance | null;
+  /** Problems from the latest fetch's failed reads; a failed read keeps the previous value. */
+  errors: ReadErrors;
+}
+
+type Read<T> = { ok: true; value: T } | { ok: false; problem: string };
+
+function settle<T>(p: Promise<T>): Promise<Read<T>> {
+  return p.then(
+    (value): Read<T> => ({ ok: true, value }),
+    (err: unknown): Read<T> => ({ ok: false, problem: err instanceof ApiError ? err.problem.title : String(err) }),
+  );
 }
 
 export interface StoryInputs {
@@ -135,47 +149,59 @@ export function useStory(
   const wantsFetch = needAudit || contradictionKey !== "" || provenanceFor !== null;
   const fetchKey = `${investigationId}|${trigger}|${needAudit}|${contradictionKey}|${provenanceFor ?? ""}`;
 
-  const [fetched, setFetched] = useState<Fetched>({ key: null, audit: null, contradictions: {}, provenance: null });
+  const [fetched, setFetched] = useState<Fetched>({
+    trigger: null,
+    provenanceFor: null,
+    audit: null,
+    contradictions: {},
+    provenance: null,
+    errors: {},
+  });
 
   useEffect(() => {
     if (!wantsFetch) return;
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const entityIds = contradictionKey ? contradictionKey.split("\u0000") : [];
-    // Best effort: a failed read keeps the previous value and the step simply stays where it was.
+    // A failed read keeps the previous value and records its problem, so a step that ends unproven
+    // says the read failed rather than claiming the run did not show it.
+    const forTrigger = trigger;
+    const forAssessment = provenanceFor;
     void Promise.all([
-      needAudit ? api.audit(investigationId, signal).catch(() => null) : Promise.resolve(null),
-      Promise.all(
-        entityIds.map((e) =>
-          api
-            .contradictions(investigationId, e, signal)
-            .then((pairs): [string, ContradictionPair[]] => [e, pairs])
-            .catch(() => null),
-        ),
-      ),
-      provenanceFor ? api.provenance(provenanceFor, signal).catch(() => null) : Promise.resolve(null),
+      needAudit ? settle(api.audit(investigationId, signal)) : Promise.resolve(null),
+      Promise.all(entityIds.map((e) => settle(api.contradictions(investigationId, e, signal)).then((r) => [e, r] as const))),
+      provenanceFor ? settle(api.provenance(provenanceFor, signal)) : Promise.resolve(null),
     ]).then(([audit, pairs, provenance]) => {
       if (signal.aborted) return;
+      const errors: ReadErrors = {};
+      if (audit && !audit.ok) errors.audit = audit.problem;
+      if (provenance && !provenance.ok) errors.provenance = provenance.problem;
+      const pairErrors = Object.fromEntries(pairs.flatMap(([e, r]) => (r.ok ? [] : [[e, r.problem]])));
+      if (Object.keys(pairErrors).length > 0) errors.contradictions = pairErrors;
       setFetched((prev) => ({
-        key: fetchKey,
-        audit: audit ?? prev.audit,
-        contradictions: { ...prev.contradictions, ...Object.fromEntries(pairs.filter((p) => p !== null)) },
-        provenance: provenance ?? prev.provenance,
+        trigger: forTrigger,
+        provenanceFor: forAssessment,
+        audit: audit?.ok ? audit.value : prev.audit,
+        contradictions: { ...prev.contradictions, ...Object.fromEntries(pairs.flatMap(([e, r]) => (r.ok ? [[e, r.value]] : []))) },
+        provenance: provenance?.ok ? provenance.value : prev.provenance,
+        errors,
       }));
     });
     return () => ctrl.abort();
-  }, [investigationId, fetchKey, wantsFetch, needAudit, contradictionKey, provenanceFor]);
+  }, [investigationId, fetchKey, wantsFetch, needAudit, contradictionKey, provenanceFor, trigger]);
 
   // The run only counts as ended for the card once every read answers the latest refresh: the
   // findings read is fresh and itself reports a terminal status, links are fresh if a step needs them
   // (a refetch keeps the old links on screen, e.g. the path just after a retraction event), and this
   // hook's own reads for the latest event have settled. Otherwise a step could flash failed, then done.
+  // Settling compares the refresh and the assessment answered, not the whole fetch key: a latch that only
+  // shrinks the set of reads still needed must not unsettle the card (no ✕ -> ○ -> ✕ blink).
   const settled =
     context !== null &&
     contextFresh &&
     TERMINAL.has(context.status) &&
     (!needed.has("links") || (links !== null && linksFresh)) &&
-    (!wantsFetch || fetched.key === fetchKey);
+    (!wantsFetch || (fetched.trigger === trigger && fetched.provenanceFor === provenanceFor));
   const terminal = TERMINAL.has(status) && settled;
   const reason = streamReason(events, status) ?? statusReason;
 
@@ -189,6 +215,7 @@ export function useStory(
       links,
       audit: fetched.audit,
       retracted,
+      errors: fetched.errors,
     };
     return evaluateStory(story, data, { status, reason, terminal }, entities, prior);
   }, [story, context, fetched, links, retracted, status, reason, terminal, entities, prior]);
