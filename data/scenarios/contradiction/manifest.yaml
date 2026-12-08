@@ -122,7 +122,7 @@ story:
       label: "SIGINT: ALPHA and BRAVO are in contact"
       done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-ALPHA, ENT-BRAVO]}}
     - id: geoint-placements
-      label: "GEOINT: ALPHA is placed in two distant cells"
+      label: "GEOINT: ALPHA is placed in a grid cell"
       done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-ALPHA]}}
       show_me: findings
     - id: provenance

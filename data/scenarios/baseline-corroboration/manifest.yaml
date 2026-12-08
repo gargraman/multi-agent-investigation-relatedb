@@ -136,7 +136,7 @@ story:
       label: "GEOINT: CHARLIE is placed in a grid cell"
       done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-CHARLIE]}}
     - id: geoint-bravo
-      label: "GEOINT: BRAVO is placed in the next cell over"
+      label: "GEOINT: BRAVO is placed in a grid cell"
       done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-BRAVO]}}
     - id: provenance
       label: "Trace the assessment back to its evidence"
