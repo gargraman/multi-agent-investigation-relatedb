@@ -8,10 +8,11 @@ UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
 .DEFAULT_GOAL := help
 COMPOSE = docker compose -f infrastructure/docker/compose.yaml --env-file .env
 COMPOSE_DEMO = docker compose -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.demo.yaml --env-file .env
+COMPOSE_STAGED = docker compose -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.staged.yaml --env-file .env
 
 
 .PHONY: help sync test lint fmt schemas schemas-check \
-        secrets up down ready reset spike-linux up-obs demo demo-replay backup e2e e2e-replay \
+        secrets up down ready reset spike-linux up-obs demo demo-replay backup e2e e2e-ui e2e-ui-staged e2e-replay \
         logs smoke-live chaos
 
 help: ## List targets
@@ -103,6 +104,56 @@ e2e-replay: .env ## (S3a, S4b) agents in replay mode, 5-scenario E2E; restored i
 	if [ "$$done_n" -lt 15 ]; then echo "FAIL: $$done_n task(s) finished in the agent logs, expected >= 15 (3 agents x 5 scenarios)" >&2; rc=1; fi; \
 	exit $$rc
 
+# --- Playwright (S5 FR-551) -------------------------------------------------------------------
+# Needs the stack up (`make up`) and, once, `cd apps/frontend && npm ci && npx playwright install chromium`.
+# Both targets only RECREATE services (no down, no volume removal), always in replay mode (no OpenAI
+# calls), and ALWAYS restore the services they touched on exit (trap), like e2e-replay.
+PW_DIR = apps/frontend
+# Services the staged runs reconfigure: the orchestrator (task deadline) and the three agents.
+STAGED_SERVICES = orchestrator $(REPLAY_AGENTS)
+
+# The default Playwright suite (every AC spec except Story-a/b) against the replay stack, UNPACED.
+# s3-cancel (FR-150, S3b) is left out: it needs the chaos overlay's 20 s replay latency to catch a run
+# mid-flight and would flake here; `make chaos` is its home.
+e2e-ui: .env ## (S5) default Playwright suite against the stack in replay, unpaced
+	@set -e; \
+	restore() { mode="$${NEXUS_LLM_MODE:-replay}"; \
+	  echo "--- restoring $(REPLAY_AGENTS) with NEXUS_LLM_MODE=$$mode"; \
+	  NEXUS_LLM_MODE="$$mode" $(COMPOSE) up -d --no-deps --force-recreate --wait $(REPLAY_AGENTS) >/dev/null 2>&1 \
+	    || echo "WARNING: could not restore $(REPLAY_AGENTS); run: make up" >&2; }; \
+	trap restore EXIT; \
+	echo "--- restarting $(REPLAY_AGENTS) with NEXUS_LLM_MODE=replay"; \
+	NEXUS_LLM_MODE=replay $(COMPOSE) up -d --no-deps --force-recreate --wait $(REPLAY_AGENTS); \
+	scripts/check_ready.sh; \
+	cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project chromium --grep-invert FR-150
+
+# Story-a (paced replay) and Story-b (GEOINT stopped, short deadlines). Both stages always run so one
+# failure does not hide the other; the exit status is the worst of the two. The trap recreates the
+# orchestrator and the agents from compose.yaml alone (replay unless NEXUS_LLM_MODE=live), which also
+# brings geoint-agent back, whatever happened.
+e2e-ui-staged: .env ## (S5) Story-a (demo pacing) and Story-b (GEOINT stopped, 45 s deadline) Playwright specs
+	@set -e; \
+	restore() { mode="$${NEXUS_LLM_MODE:-replay}"; \
+	  echo "--- restoring $(STAGED_SERVICES) with NEXUS_LLM_MODE=$$mode (geoint-agent started)"; \
+	  NEXUS_LLM_MODE="$$mode" $(COMPOSE) up -d --no-deps --force-recreate --wait $(STAGED_SERVICES) >/dev/null 2>&1 \
+	    || echo "WARNING: could not restore $(STAGED_SERVICES); run: make up" >&2; }; \
+	trap restore EXIT; \
+	rc=0; \
+	echo "--- Story-a: $(REPLAY_AGENTS) paced (compose.demo.yaml)"; \
+	$(COMPOSE_DEMO) up -d --no-deps --force-recreate --wait $(REPLAY_AGENTS); \
+	scripts/check_ready.sh; \
+	( cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 NEXUS_E2E_STAGED=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project staged -g story-a ) || rc=$$?; \
+	echo "--- Story-b: $(STAGED_SERVICES) with compose.staged.yaml, geoint-agent stopped"; \
+	$(COMPOSE_STAGED) up -d --no-deps --force-recreate --wait $(STAGED_SERVICES); \
+	$(COMPOSE) stop geoint-agent; \
+	( cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 NEXUS_E2E_STAGED=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project staged -g story-b ) || rc=$$?; \
+	exit $$rc
+
+e2e: ## (S5) Playwright (default + staged) + chaos; S6 adds telemetry
+	@$(MAKE) --no-print-directory e2e-ui
+	@$(MAKE) --no-print-directory e2e-ui-staged
+	@$(MAKE) --no-print-directory chaos
+
 # Real containers, replay mode, compose.chaos.yaml (deadline 45 s, 20 s replay delay). Breaks one
 # thing per scenario (stop/restart/kill) and asserts recovery. ~5-6 min. Restores the default
 # config on exit, like e2e-replay. Subset: make chaos CHAOS_SCENARIOS="ac12a ac13c".
@@ -128,7 +179,5 @@ demo-replay: ## (S2, Good-to-have) restart agents in replay mode
 	$(call not_implemented,S2)
 backup: ## (S1, Good-to-have) relate clone of the store to ./backups/
 	$(call not_implemented,S1)
-e2e: ## (S5) Playwright + chaos + telemetry tests
-	$(call not_implemented,S5)
 smoke-live: ## (S2, Good-to-have) live-LLM smoke test
 	$(call not_implemented,S2)
