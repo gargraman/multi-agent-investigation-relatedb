@@ -366,12 +366,26 @@ describe("investigation detail: findings, assessment, provenance", () => {
 
   it("a run that ended without an assessment shows the reason and no provenance link", async () => {
     getInvestigation.mockResolvedValue(investigation({ status: "PARTIAL", status_reason: "task_lost" }));
+    findings.mockResolvedValue(context({ status: "PARTIAL" }));
     renderPage("?tab=assessment");
 
     const empty = await screen.findByTestId("assessment-empty");
     expect(empty.textContent).toContain("PARTIAL: task_lost");
     expect(screen.queryAllByTestId("provenance-link")).toHaveLength(0);
     expect(screen.queryByTestId("provenance-drawer")).toBeNull();
+  });
+
+  it("a terminal status before the context read catches up says pending, never 'ended without'", async () => {
+    // The header already shows COMPLETED; the findings read still answers from before the assessment.
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    findings.mockResolvedValue(context({ status: "ANALYZING", findings: [], assessment: null }));
+    renderPage("?tab=assessment");
+    expect(await screen.findByTestId("assessment-pending")).toBeTruthy();
+    expect(screen.queryByTestId("assessment-empty")).toBeNull();
+    fireEvent.mouseDown(screen.getByTestId("tab-findings"));
+    fireEvent.click(screen.getByTestId("tab-findings"));
+    const empty = await screen.findByTestId("findings-empty");
+    expect(empty.textContent).not.toMatch(/ended/i);
   });
 
   it("a live run without an assessment says it is still pending", async () => {

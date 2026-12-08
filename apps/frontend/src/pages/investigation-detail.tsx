@@ -173,8 +173,12 @@ function InvestigationDetail({ id }: { id: string }) {
   };
 
   const runEnded = TERMINAL.includes(status);
+  // "Ended without ..." is a claim about the data, so it waits for a context read that answers the latest
+  // refresh and itself reports a terminal run. Between the streamed terminal status and that read, the
+  // panels still say pending (the assessment may be one read away). Retract enablement keeps `runEnded`.
+  const contextEnded = runEnded && context.fresh && TERMINAL.includes(context.data?.status ?? "");
   // status_reason belongs to the status the server last reported; a newer streamed status has none yet.
-  const endedReason = runEnded
+  const endedReason = contextEnded
     ? status === data.status && data.status_reason
       ? `${status}: ${data.status_reason}`
       : status
@@ -221,6 +225,7 @@ function InvestigationDetail({ id }: { id: string }) {
             context={context}
             entities={entities}
             runEnded={runEnded}
+            contextEnded={contextEnded}
             endedReason={endedReason}
             impact={impact}
             highlightIds={flashIds}
@@ -530,6 +535,7 @@ function DetailTabs({
   context,
   entities,
   runEnded,
+  contextEnded,
   endedReason,
   impact,
   highlightIds,
@@ -544,7 +550,10 @@ function DetailTabs({
   detail: ReturnType<typeof useDetailTab>;
   context: ContextResource;
   entities: readonly ScenarioEntity[];
+  /** Run ended for the Evidence tab's Retract enablement. */
   runEnded: boolean;
+  /** Run ended AND the context read caught up with it: gates every "ended without ..." empty state. */
+  contextEnded: boolean;
   endedReason: string | undefined;
   impact: RetractionImpact | null;
   highlightIds: string[];
@@ -580,7 +589,7 @@ function DetailTabs({
         <TabsContent key={t} value={t} data-testid={`tab-panel-${t}`}>
           {t === "findings" ? (
             <ContextPanel context={context}>
-              {(c) => <FindingsTab findings={c.findings ?? []} highlightIds={highlightIds} runEnded={runEnded} />}
+              {(c) => <FindingsTab findings={c.findings ?? []} highlightIds={highlightIds} runEnded={contextEnded} />}
             </ContextPanel>
           ) : t === "assessment" ? (
             <ContextPanel context={context}>
