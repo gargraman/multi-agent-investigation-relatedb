@@ -27,6 +27,17 @@ SHA = "a" * 64
 T0 = datetime(2026, 10, 12, 7, 0, tzinfo=UTC)
 
 
+def _evidence(evidence_id: str, summary: str) -> dict:
+    owner = "sigint-agent" if evidence_id.startswith("ev-sig") else "geoint-agent"
+    return {
+        "evidence_id": evidence_id,
+        "sha256": SHA,
+        "summary": summary,
+        "owner_node_id": owner,
+        "status": "ACTIVE",
+    }
+
+
 def manifest() -> AgentManifest:
     return AgentManifest.model_validate_json((AGENT_MANIFESTS / f"{SCENARIO}.json").read_text())
 
@@ -66,7 +77,7 @@ def findings(prefix: str = "fnd_") -> list[ContextFinding]:
             source_node_id="sigint-agent",
             prompt_version="sigint-classify@1.0.0",
             about=["HDL-ALPHA-1", "HDL-CHARLIE-1"],
-            evidence=[{"evidence_id": "ev-sig-001", "sha256": SHA, "summary": SUMMARY_SIGINT}],
+            evidence=[_evidence("ev-sig-001", SUMMARY_SIGINT)],
             assertions=[
                 {
                     "type": "LINKED_TO",
@@ -82,7 +93,7 @@ def findings(prefix: str = "fnd_") -> list[ContextFinding]:
             statement="ENT-ALPHA was observed at LOC-GRID-02.",
             confidence=0.7,
             about=["ENT-ALPHA", "LOC-GRID-02"],
-            evidence=[{"evidence_id": "ev-geo-001", "sha256": SHA, "summary": SUMMARY_GEO_A}],
+            evidence=[_evidence("ev-geo-001", SUMMARY_GEO_A)],
             assertions=[
                 {"type": "PLACED_AT", "subject": "ENT-ALPHA", "location": "LOC-GRID-02", **w}
             ],
@@ -92,7 +103,7 @@ def findings(prefix: str = "fnd_") -> list[ContextFinding]:
             statement="ENT-ALPHA was observed at LOC-GRID-21.",
             confidence=0.7,
             about=["ENT-ALPHA", "LOC-GRID-21"],
-            evidence=[{"evidence_id": "ev-geo-002", "sha256": SHA, "summary": SUMMARY_GEO_B}],
+            evidence=[_evidence("ev-geo-002", SUMMARY_GEO_B)],
             assertions=[
                 {"type": "PLACED_AT", "subject": "ENT-ALPHA", "location": "LOC-GRID-21", **w}
             ],

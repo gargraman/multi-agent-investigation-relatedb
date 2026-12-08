@@ -58,6 +58,10 @@
           "title": "Investigation Id",
           "type": "string"
         },
+        "max_classification_cited": {
+          "$ref": "#/$defs/Classification",
+          "description": "S5 FR-560: the highest classification among the findings the assessment cites (its USES_FINDING set), i.e. the assessment's own classification ceiling."
+        },
         "model_id": {
           "maxLength": 200,
           "minLength": 1,
@@ -87,7 +91,8 @@
         "prompt_version",
         "assessment_id",
         "investigation_id",
-        "status"
+        "status",
+        "max_classification_cited"
       ],
       "title": "Assessment",
       "type": "object"
@@ -175,7 +180,7 @@
     },
     "ContextEvidenceRef": {
       "additionalProperties": false,
-      "description": "Evidence a finding is ``SUPPORTED_BY``: id, hash and the agent's short summary. Never raw\ncontent (\u00a79.1).",
+      "description": "Evidence a finding is ``SUPPORTED_BY``: id, hash and the agent's short summary. Never raw\ncontent (\u00a79.1). ``owner_node_id`` and ``status`` (S5 FR-560) are the same evidence-node\nproperties, with the same meaning, as ``ProvenanceEvidence`` in the provenance trail.",
       "properties": {
         "evidence_id": {
           "maxLength": 128,
@@ -183,9 +188,22 @@
           "title": "Evidence Id",
           "type": "string"
         },
+        "owner_node_id": {
+          "minLength": 1,
+          "title": "Owner Node Id",
+          "type": "string"
+        },
         "sha256": {
           "pattern": "^[0-9a-f]{64}$",
           "title": "Sha256",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ACTIVE",
+            "RETRACTED"
+          ],
+          "title": "Status",
           "type": "string"
         },
         "summary": {
@@ -197,7 +215,9 @@
       "required": [
         "evidence_id",
         "sha256",
-        "summary"
+        "summary",
+        "owner_node_id",
+        "status"
       ],
       "title": "ContextEvidenceRef",
       "type": "object"
