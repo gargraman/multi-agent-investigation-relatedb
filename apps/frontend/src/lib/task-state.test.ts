@@ -54,4 +54,9 @@ describe("CHIP_META", () => {
     expect(new Set(labels).size).toBe(7);
     expect(new Set(icons).size).toBe(7);
   });
+
+  it("gives every state its own colour tone (FR-521)", () => {
+    const tones = CHIP_STATES.map((s) => CHIP_META[s].tone);
+    expect(new Set(tones).size).toBe(7);
+  });
 });

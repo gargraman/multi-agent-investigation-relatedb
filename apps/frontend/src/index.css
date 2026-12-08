@@ -29,6 +29,10 @@
   --ok: oklch(0.52 0.12 155);
   --warn: oklch(0.58 0.14 70);
   --fail: oklch(0.55 0.19 27);
+  /* Task-chip hues (FR-521): one per state, each >= 4.5:1 on its 10% tint. */
+  --run: oklch(0.5 0.14 255);
+  --partial: oklch(0.5 0.14 300);
+  --cancelled: oklch(0.5 0.1 195);
   --destructive: oklch(0.55 0.19 27);
 }
 
@@ -52,6 +56,9 @@
     --ok: oklch(0.74 0.13 155);
     --warn: oklch(0.8 0.13 80);
     --fail: oklch(0.7 0.17 25);
+    --run: oklch(0.76 0.12 255);
+    --partial: oklch(0.78 0.12 300);
+    --cancelled: oklch(0.78 0.1 195);
     --destructive: oklch(0.7 0.17 25);
   }
 }
@@ -80,6 +87,9 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-fail: var(--fail);
+  --color-run: var(--run);
+  --color-partial: var(--partial);
+  --color-cancelled: var(--cancelled);
   --color-destructive: var(--destructive);
 }
 

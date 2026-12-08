@@ -17,17 +17,17 @@ import type { InvestigationStatus, TaskView } from "@/api/types";
  */
 export type ChipState = "WAITING" | "RUNNING" | "COMPLETED" | "PARTIAL" | "FAILED" | "TIMED_OUT" | "CANCELLED";
 
-/** Colour tones match the Badge variants. Colour is never the only signal: every state also has its own icon and label. */
-export type ChipTone = "neutral" | "info" | "ok" | "warn" | "fail";
+/** Tones are Badge variants; FR-521 gives each state its own. Colour is never the only signal: every state also has its own icon and label. */
+export type ChipTone = "neutral" | "run" | "ok" | "partial" | "fail" | "warn" | "cancelled";
 
 export const CHIP_META: Record<ChipState, { label: string; icon: Icon; tone: ChipTone }> = {
   WAITING: { label: "WAITING", icon: Hourglass, tone: "neutral" },
-  RUNNING: { label: "RUNNING", icon: Spinner, tone: "info" },
+  RUNNING: { label: "RUNNING", icon: Spinner, tone: "run" },
   COMPLETED: { label: "COMPLETED", icon: CheckCircle, tone: "ok" },
-  PARTIAL: { label: "PARTIAL", icon: MinusCircle, tone: "warn" },
+  PARTIAL: { label: "PARTIAL", icon: MinusCircle, tone: "partial" },
   FAILED: { label: "FAILED", icon: XCircle, tone: "fail" },
   TIMED_OUT: { label: "TIMED OUT", icon: WarningCircle, tone: "warn" },
-  CANCELLED: { label: "CANCELLED", icon: Prohibit, tone: "neutral" },
+  CANCELLED: { label: "CANCELLED", icon: Prohibit, tone: "cancelled" },
 };
 
 /** Task state to chip. DISPATCHED means the work has left the queue, so it reads as RUNNING. */

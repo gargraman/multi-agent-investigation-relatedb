@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { TaskChip } from "@/components/task-chip";
+import { badgeVariants } from "@/components/ui/badge";
 import { CHIP_META, type ChipState } from "@/lib/task-state";
 
 afterEach(cleanup);
@@ -34,5 +35,10 @@ describe("TaskChip", () => {
     }
     expect(labels.size).toBe(7);
     expect(iconMarkup.size).toBe(7);
+  });
+
+  it("maps each state's tone to a distinct Badge class set", () => {
+    const classes = STATES.map((s) => badgeVariants({ tone: CHIP_META[s].tone }));
+    expect(new Set(classes).size).toBe(7);
   });
 });
