@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "AuditReadGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "caller": {
+          "title": "Caller",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "filtered_above_clearance_total": {
+          "minimum": 0,
+          "title": "Filtered Above Clearance Total",
+          "type": "integer"
+        },
+        "operation": {
+          "title": "Operation",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "SUCCESS",
+            "FILTERED",
+            "DENIED"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "caller",
+        "operation",
+        "outcome",
+        "count",
+        "filtered_above_clearance_total"
+      ],
+      "title": "AuditReadGroup",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "denied_total": {
+      "minimum": 0,
+      "title": "Denied Total",
+      "type": "integer"
+    },
+    "investigation_id": {
+      "pattern": "^inv_[A-Za-z0-9_-]{1,64}$",
+      "title": "Investigation Id",
+      "type": "string"
+    },
+    "reads": {
+      "items": {
+        "$ref": "#/$defs/AuditReadGroup"
+      },
+      "title": "Reads",
+      "type": "array"
+    }
+  },
+  "required": [
+    "investigation_id",
+    "reads",
+    "denied_total"
+  ],
+  "title": "AuditSummary",
+  "type": "object"
+}

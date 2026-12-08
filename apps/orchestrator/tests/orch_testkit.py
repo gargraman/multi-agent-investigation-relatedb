@@ -236,6 +236,19 @@ class FakeContextService:
             "disputed": False,
         }
     ]
+    audit_body: dict = {  # noqa: RUF012
+        "investigation_id": "inv_x",
+        "reads": [
+            {
+                "caller": "analysis-agent",
+                "operation": "investigations.context",
+                "outcome": "FILTERED",
+                "count": 1,
+                "filtered_above_clearance_total": 2,
+            }
+        ],
+        "denied_total": 0,
+    }
     retract_impact: dict = {  # noqa: RUF012
         "decision_id": "dec-1",
         "finding_ids": ["fnd_1", "fnd_2"],
@@ -251,6 +264,7 @@ class FakeContextService:
             r"/v1/assessments/[^/]+/provenance": self.provenance_body,
             r"/v1/investigations/[^/]+/entities/[^/]+/contradictions": self.contradictions_body,
             r"/v1/investigations/[^/]+/links": self.links_body,
+            r"/v1/investigations/[^/]+/audit-summary": self.audit_body,
         }
         if retract is None and not (
             request.method == "GET" and any(re.fullmatch(p, path) for p in canned)

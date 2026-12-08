@@ -19,6 +19,7 @@ import httpx
 from opentelemetry.sdk.trace import TracerProvider
 from pydantic import TypeAdapter, ValidationError
 
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import (
     ContextInvestigationClose,
     ContextInvestigationCreate,
@@ -81,6 +82,7 @@ _PROVENANCE = TypeAdapter(Provenance)
 _CONTRADICTIONS = TypeAdapter(list[ContradictionPair])
 _LINKS = TypeAdapter(list[HiddenLink])
 _IMPACT = TypeAdapter(RetractionImpact)
+_AUDIT = TypeAdapter(AuditSummary)
 
 
 class ContextServiceClient:
@@ -172,6 +174,11 @@ class ContextServiceClient:
     async def get_links(self, investigation_id: str) -> ProxyRead[list[HiddenLink]]:
         """``GET /v1/investigations/{id}/links`` (I4)."""
         return await self._proxy("GET", f"/v1/investigations/{investigation_id}/links", _LINKS)
+
+    async def get_audit_summary(self, investigation_id: str) -> ProxyRead[AuditSummary]:
+        """``GET /v1/investigations/{id}/audit-summary`` (S5 FR-530..532): counts only."""
+        path = f"/v1/investigations/{investigation_id}/audit-summary"
+        return await self._proxy("GET", path, _AUDIT)
 
     async def retract_evidence(
         self,

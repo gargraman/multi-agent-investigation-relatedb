@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from nexus_contracts.api.assessments import Assessment
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import InvestigationContext
 from nexus_contracts.api.errors import ErrorCode
 from nexus_contracts.api.graph import ContradictionPair, Graph, HiddenLink, Provenance
@@ -294,6 +295,18 @@ async def get_links(investigation_id: InvestigationId, rt: RuntimeDep) -> list[H
     """I4 cross-agent hidden links (``from`` stays the wire name of a window's start)."""
     await _require_investigation(rt, investigation_id)
     return _unwrap(await rt.context.get_links(investigation_id), "investigation")
+
+
+@api.get(
+    "/investigations/{investigation_id}/audit",
+    response_model=AuditSummary,
+    responses={404: PROBLEM, 502: PROBLEM},
+)
+async def get_audit_summary(investigation_id: InvestigationId, rt: RuntimeDep) -> AuditSummary:
+    """Counts-only audit summary (S5 FR-530..532): proves an above-clearance read was filtered
+    without naming any record."""
+    await _require_investigation(rt, investigation_id)
+    return _unwrap(await rt.context.get_audit_summary(investigation_id), "investigation")
 
 
 @api.get(

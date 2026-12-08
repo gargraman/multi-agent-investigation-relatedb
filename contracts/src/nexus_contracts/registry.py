@@ -19,6 +19,7 @@ from nexus_contracts.api.assessments import (
     AssessmentSubmission,
     AssessmentSubmissionResponse,
 )
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import (
     ContextInvestigationClose,
     ContextInvestigationClosed,
@@ -81,6 +82,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "hidden-link": HiddenLink,
     "graph": Graph,
     "evidence-retracted-payload": EvidenceRetractedPayload,
+    "audit-summary": AuditSummary,
     # Frontend API (§12.1)
     "investigation-create-request": InvestigationCreateRequest,
     "investigation": Investigation,
