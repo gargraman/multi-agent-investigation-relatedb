@@ -44,6 +44,7 @@ import { DETAIL_TABS, useDetailTab, type DetailTab } from "@/hooks/use-detail-ta
 import { useInvestigationEvents } from "@/hooks/use-investigation-events";
 import { useResource, type Resource } from "@/hooks/use-resource";
 import { useStory } from "@/hooks/use-story";
+import { linkKeys, linkTriple, pathKey, type PathTriple, type RemovedPath } from "@/lib/hidden-path";
 import { taskChipState } from "@/lib/task-state";
 import { formatDateTime, formatTime } from "@/lib/utils";
 
@@ -87,14 +88,15 @@ function InvestigationDetail({ id }: { id: string }) {
   // The latest retraction's impact set. Held here, not in the Evidence tab, so other surfaces
   // (the story card's impact banner) can read it and so it survives switching tabs.
   const [impact, setImpact] = useState<RetractionImpact | null>(null);
-  // Set only when a retraction lands while a hidden link stands: if the link is gone once links are re-read,
-  // that retraction took the path away. Cleared with the page (this component is keyed by id).
-  const [pathWatch, setPathWatch] = useState<{ evidenceId: string } | null>(null);
+  // One watch per retraction that landed while hidden links stood: the evidence id and the paths standing
+  // at that moment. A watched path missing from a fresh links read was taken away by the latest retraction
+  // that saw it (FR-527, per path). Cleared with the page (this component is keyed by id).
+  const [pathWatches, setPathWatches] = useState<{ evidenceId: string; before: PathTriple[] }[]>([]);
   // Finding rows to flash after a deep link from the callout or the impact panel.
   const [flashFindingIds, setFlashFindingIds] = useState<string[]>([]);
   const { reload: reloadContext } = context;
   const { reload: reloadLinks } = links;
-  const linkCount = links.data?.length ?? 0;
+  const standing = links.data;
   // The graph is read by the Graph tab itself (only while it is open); this counter tells it to read again.
   const [graphTick, setGraphTick] = useState(0);
   /** One call re-reads everything a retraction can change: findings, assessment, links and the graph. */
@@ -106,10 +108,13 @@ function InvestigationDetail({ id }: { id: string }) {
   const onRetracted = useCallback(
     (res: RetractionImpact) => {
       setImpact(res);
-      if (linkCount > 0) setPathWatch({ evidenceId: res.evidence_id });
+      if (standing && standing.length > 0) {
+        const before = standing.map(linkTriple);
+        setPathWatches((w) => [...w, { evidenceId: res.evidence_id, before }]);
+      }
       refreshAll();
     },
-    [linkCount, refreshAll],
+    [standing, refreshAll],
   );
   const openFinding = useCallback(
     (findingId: string) => {
@@ -176,11 +181,7 @@ function InvestigationDetail({ id }: { id: string }) {
     : undefined;
   const assessment = context.data?.assessment ?? null;
   const entities = template?.entities ?? [];
-  // The path is "removed" once a watched retraction has happened and the re-read shows no link. After a
-  // reload there is no watch; the story then supplies it once its "link gone" step is proven, so the
-  // callout (and the step's Show me) still has a panel to land on.
-  const removedBy =
-    links.data && links.data.length === 0 ? (pathWatch?.evidenceId ?? story?.removedBy ?? undefined) : undefined;
+  const removed = removedPaths(pathWatches, links.data ?? NO_LINKS, story?.removed ?? []);
 
   return (
     <div className="grid gap-8">
@@ -202,7 +203,8 @@ function InvestigationDetail({ id }: { id: string }) {
           <Timeline events={events} state={state} />
         </div>
         <div className="grid min-w-0 content-start gap-6">
-          {links.state === "error" && !links.data && (
+          {/* A failed re-read keeps the last links on screen, so say so: after a retraction they may be stale. */}
+          {links.state === "error" && (
             <ProblemAlert
               error={links.error}
               action={
@@ -212,7 +214,7 @@ function InvestigationDetail({ id }: { id: string }) {
               }
             />
           )}
-          <HiddenLinkCallout links={links.data ?? []} entities={entities} {...(removedBy ? { removedBy } : {})} onOpenFinding={openFinding} />
+          <HiddenLinkCallout links={links.data ?? NO_LINKS} entities={entities} removed={removed} onOpenFinding={openFinding} />
           <DetailTabs
             investigationId={id}
             detail={detail}
@@ -243,9 +245,41 @@ function InvestigationDetail({ id }: { id: string }) {
   );
 }
 
-/** "Show me" for a hidden-link step: bring the callout into view and move focus to it. */
-function focusHiddenLink() {
-  const el = document.querySelector<HTMLElement>('[data-testid="hidden-link"]');
+/**
+ * FR-527, per path: every path a watched retraction took away (the latest watch that saw it names the
+ * evidence), then the story's own removed paths for a reload with no watch. A path that stands in the
+ * current links is never reported removed. While the re-read after a retraction is in flight (or if it
+ * fails) the held links still contain the watched paths, so nothing is reported removed early.
+ */
+function removedPaths(
+  watches: readonly { evidenceId: string; before: readonly PathTriple[] }[],
+  current: readonly HiddenLink[],
+  fromStory: readonly RemovedPath[],
+): RemovedPath[] {
+  const now = linkKeys(current);
+  const out = new Map<string, RemovedPath>();
+  for (let i = watches.length - 1; i >= 0; i--) {
+    const w = watches[i]!;
+    for (const p of w.before) {
+      const k = pathKey(p);
+      if (!now.has(k) && !out.has(k)) out.set(k, { ...p, evidenceId: w.evidenceId });
+    }
+  }
+  for (const r of fromStory) {
+    const k = pathKey(r);
+    if (!now.has(k) && !out.has(k)) out.set(k, r);
+  }
+  return [...out.values()];
+}
+
+/**
+ * "Show me" for a hidden-link step: bring that step's path (standing card or removed note) into view and
+ * move focus to it. Falls back to the first callout entry when the path is not on screen.
+ */
+function focusHiddenLink(path?: PathTriple) {
+  const entries = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="hidden-link"]'));
+  const key = path ? pathKey(path) : null;
+  const el = entries.find((e) => key !== null && e.getAttribute("data-path") === key) ?? entries[0];
   if (!el) return;
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   el.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });

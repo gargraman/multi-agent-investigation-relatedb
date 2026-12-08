@@ -1,8 +1,9 @@
 /**
  * AC16-p (S5 spec §13): given a completed `retraction` run, after retracting ev-sig-RLY in the UI:
  * both relay-log findings and the assessment show NEEDS_REVIEW, the CHARLIE-DELTA finding (its own
- * evidence, ev-sig-IND) does not, the hidden-link callout reports the path removed, the timeline has
- * exactly one `evidence.retracted` event, and the story's "link gone" step is done.
+ * evidence, ev-sig-IND) does not, the hidden-link callout reports the ALPHA path removed while the DELTA
+ * path still stands, the timeline has exactly one `evidence.retracted` event, and the story's "link gone"
+ * step is done.
  * Finding ids are server-generated, so they are resolved through the findings API before the retraction.
  * Needs a replay-mode stack: `make e2e-ui`.
  */
@@ -37,7 +38,9 @@ test("AC16-p: retracting ev-sig-RLY marks what it touched and nothing else", asy
   expect(relay.filter((r) => independent.includes(r))).toEqual([]);
 
   // Before: the ALPHA -> CHARLIE -> BRAVO path stands and the relay story step is waiting on the operator.
-  await expect(page.getByTestId("hidden-link").filter({ hasText: "Subject ALPHA → Subject CHARLIE → Subject BRAVO" })).toBeVisible();
+  await expect(
+    page.locator('[data-testid="hidden-link"][data-state="active"]').filter({ hasText: "Subject ALPHA → Subject CHARLIE → Subject BRAVO" }),
+  ).toBeVisible();
   await waitForStep(page, "retract-relay", "waiting_operator");
 
   await retractEvidence(page, "ev-sig-RLY");
@@ -51,10 +54,15 @@ test("AC16-p: retracting ev-sig-RLY marks what it touched and nothing else", asy
   await openTab(page, "assessment");
   await expect(page.getByTestId("assessment-status")).toHaveAttribute("data-status", "NEEDS_REVIEW");
 
-  // Callout: the ALPHA path is removed by name.
-  const removed = page.getByTestId("hidden-link").filter({ hasText: "Path removed by retraction of ev-sig-RLY" });
-  await expect(removed).toBeVisible();
-  await expect(removed).toHaveAttribute("data-state", "removed");
+  // Callout (FR-527, per path): the ALPHA path gets its own removed note naming the evidence, and the
+  // DELTA path, which ev-sig-RLY never touched, still stands as an active card.
+  const removed = page.locator('[data-testid="hidden-link"][data-state="removed"]');
+  await expect(removed).toHaveCount(1);
+  await expect(removed).toContainText("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+  await expect(removed).toContainText("Path removed by retraction of ev-sig-RLY");
+  await expect(
+    page.locator('[data-testid="hidden-link"][data-state="active"]').filter({ hasText: "Subject DELTA → Subject CHARLIE → Subject BRAVO" }),
+  ).toBeVisible();
 
   // Timeline: exactly one retraction event.
   await expect(page.locator('[data-testid="timeline-event"][data-type="evidence.retracted"]')).toHaveCount(1);

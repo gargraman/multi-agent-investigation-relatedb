@@ -12,6 +12,7 @@ import { useId } from "react";
 import type { Story, StoryStep } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import type { DetailTab } from "@/hooks/use-detail-tab";
+import type { PathTriple } from "@/lib/hidden-path";
 import type { RunState, StepResult, StepStatus } from "@/lib/story/evaluate";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,8 @@ export function StoryCard({
   open: OpenTab;
   /** Opens the provenance drawer. Omit when it cannot open (no assessment): the provenance Show me is then hidden. */
   onOpenProvenance?: () => void;
-  onFocusHiddenLink: () => void;
+  /** Brings the step's path into view (its standing card, or its removed note after a retraction). */
+  onFocusHiddenLink: (path?: PathTriple) => void;
 }) {
   const headingId = useId();
   const byId = new Map(results.map((r) => [r.id, r]));
@@ -58,8 +60,10 @@ export function StoryCard({
 
   const showMe = (s: StoryStep) => {
     switch (s.show_me) {
-      case "hidden_link":
-        return onFocusHiddenLink();
+      case "hidden_link": {
+        const hl = s.done_when.hidden_link;
+        return onFocusHiddenLink(hl ? { a: hl.a, via: hl.via, b: hl.b } : undefined);
+      }
       case "provenance":
         return onOpenProvenance?.();
       case "evidence":

@@ -13,6 +13,7 @@ import type {
   Story,
   TimelineEvent,
 } from "@/api/types";
+import type { RemovedPath } from "@/lib/hidden-path";
 import {
   evaluateStory,
   pendingContradictionEntities,
@@ -63,20 +64,25 @@ function streamReason(events: readonly TimelineEvent[], status: string): string 
 }
 
 /**
- * The evidence whose retraction took a story's hidden link away: set once an `absent` hidden-link
- * step is done, naming the latest retracted operator step before it. The story itself proved the path
- * stood before the operator acted (FR-512a), so the page can say "Path removed by ..." after a reload.
+ * Paths a retraction took away, from the story alone: one per `absent` hidden-link step that is done,
+ * naming that step's path and the latest retracted operator step before it. The story itself proved
+ * the path stood before the operator acted (FR-512a), so after a reload the page can still say
+ * "Path removed by ..." for each removed path (FR-527).
  */
-function removedByOf(story: Story, results: readonly StepResult[], retracted: ReadonlySet<string>): string | null {
-  for (let i = story.steps.length - 1; i >= 0; i--) {
-    const s = story.steps[i]!;
-    if (!s.done_when.hidden_link?.absent || results[i]?.status !== "done") continue;
+function removedPathsOf(story: Story, results: readonly StepResult[], retracted: ReadonlySet<string>): RemovedPath[] {
+  const out: RemovedPath[] = [];
+  story.steps.forEach((s, i) => {
+    const hl = s.done_when.hidden_link;
+    if (!hl?.absent || results[i]?.status !== "done") return;
     for (let j = i - 1; j >= 0; j--) {
       const ev = story.steps[j]!.done_when.retracted?.evidence_id;
-      if (ev && retracted.has(ev)) return ev;
+      if (ev && retracted.has(ev)) {
+        out.push({ a: hl.a, via: hl.via, b: hl.b, evidenceId: ev });
+        return;
+      }
     }
-  }
-  return null;
+  });
+  return out;
 }
 
 interface Fetched {
@@ -113,7 +119,7 @@ export function useStory(
   investigationId: string,
   scenario: ScenarioSummary | null,
   inputs: StoryInputs,
-): { results: StepResult[]; run: RunState; removedBy: string | null } | null {
+): { results: StepResult[]; run: RunState; removed: RemovedPath[] } | null {
   const { events, status, statusReason, context, contextFresh, links, linksFresh } = inputs;
   const story = scenario?.story ?? null;
   const entities = scenario?.entities ?? NO_ENTITIES;
@@ -201,5 +207,5 @@ export function useStory(
   }
 
   if (!results || !story) return null;
-  return { results, run: { status, reason, terminal }, removedBy: removedByOf(story, results, retracted) };
+  return { results, run: { status, reason, terminal }, removed: removedPathsOf(story, results, retracted) };
 }

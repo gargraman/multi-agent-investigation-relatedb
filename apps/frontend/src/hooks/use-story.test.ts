@@ -79,7 +79,7 @@ describe("useStory", () => {
     // The re-read lands: the path is gone.
     rerender({ ...base, events: [retractEvent], links: [], linksFresh: true });
     expect(statuses(result.current)).toEqual({ "hidden-link": "done", retract: "done", "link-gone": "done" });
-    expect(result.current!.removedBy).toBe("ev-sig-RLY");
+    expect(result.current!.removed).toEqual([{ a: "A", via: "C", b: "B", evidenceId: "ev-sig-RLY" }]);
   });
 
   it("a fresh findings read that predates its own refresh does not end the run for the card", () => {
@@ -109,6 +109,6 @@ describe("useStory", () => {
     };
     const { result } = renderHook(() => useStory("inv_1", SCENARIO, inputs));
     expect(statuses(result.current)).toEqual({ "hidden-link": "done", retract: "done", "link-gone": "done" });
-    expect(result.current!.removedBy).toBe("ev-sig-RLY");
+    expect(result.current!.removed).toEqual([{ a: "A", via: "C", b: "B", evidenceId: "ev-sig-RLY" }]);
   });
 });

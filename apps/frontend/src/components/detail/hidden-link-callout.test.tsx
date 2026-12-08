@@ -51,19 +51,52 @@ describe("HiddenLinkCallout", () => {
     expect(screen.getByText("Subject ALPHA → ENT-X → Subject BRAVO")).toBeTruthy();
   });
 
-  it("with no links and removedBy, reports the path removed by the retraction", () => {
-    render(<HiddenLinkCallout links={[]} entities={ENTITIES} removedBy="ev-sig-RLY" />);
-    expect(screen.getByTestId("hidden-link").textContent).toContain("Path removed by retraction of ev-sig-RLY");
+  it("with no links and a removed path, reports that path removed by the retraction", () => {
+    render(<HiddenLinkCallout links={[]} entities={ENTITIES} removed={[{ a: "ENT-A", via: "ENT-C", b: "ENT-B", evidenceId: "ev-sig-RLY" }]} />);
+    const note = screen.getByTestId("hidden-link");
+    expect(note.getAttribute("data-state")).toBe("removed");
+    expect(note.textContent).toContain("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+    expect(note.textContent).toContain("Path removed by retraction of ev-sig-RLY");
   });
 
-  it("with no links and no removedBy renders nothing", () => {
+  it("with no links and nothing removed renders nothing", () => {
     const { container } = render(<HiddenLinkCallout links={[]} entities={ENTITIES} />);
     expect(container.firstChild).toBeNull();
   });
 
-  it("ignores removedBy while a link still stands", () => {
-    render(<HiddenLinkCallout links={[link()]} entities={ENTITIES} removedBy="ev-other" />);
-    expect(screen.queryByText(/Path removed/)).toBeNull();
+  it("FR-527: one surviving link and one removed path render both, the removed note first", () => {
+    const delta: ScenarioEntity = { id: "ENT-D", type: "PERSON", display_name: "Subject DELTA" };
+    render(
+      <HiddenLinkCallout
+        links={[link({ entity_a: "ENT-D" })]}
+        entities={[...ENTITIES, delta]}
+        removed={[{ a: "ENT-A", via: "ENT-C", b: "ENT-B", evidenceId: "ev-sig-RLY" }]}
+      />,
+    );
+    const all = screen.getAllByTestId("hidden-link");
+    expect(all.map((el) => el.getAttribute("data-state"))).toEqual(["removed", "active"]);
+    expect(all[0]!.textContent).toContain("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+    expect(all[0]!.textContent).toContain("Path removed by retraction of ev-sig-RLY");
+    expect(all[1]!.textContent).toContain("Subject DELTA → Subject CHARLIE → Subject BRAVO");
+    expect(all[1]!.textContent).not.toContain("Path removed");
+  });
+
+  it("each removed path gets its own note", () => {
+    render(
+      <HiddenLinkCallout
+        links={[]}
+        entities={ENTITIES}
+        removed={[
+          { a: "ENT-A", via: "ENT-C", b: "ENT-B", evidenceId: "ev-1" },
+          { a: "ENT-B", via: "ENT-C", b: "ENT-X", evidenceId: "ev-2" },
+        ]}
+      />,
+    );
+    const notes = screen.getAllByTestId("hidden-link");
+    expect(notes).toHaveLength(2);
+    expect(notes[0]!.textContent).toContain("retraction of ev-1");
+    expect(notes[1]!.textContent).toContain("Subject BRAVO → Subject CHARLIE → ENT-X");
+    expect(notes[1]!.textContent).toContain("retraction of ev-2");
   });
 
   it("renders text from the data as plain text", () => {

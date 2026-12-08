@@ -3,44 +3,46 @@ import { LinkBreak, LinkSimple } from "@phosphor-icons/react";
 import type { HiddenLink, ScenarioEntity } from "@/api/types";
 import { FindingStatusBadge } from "@/components/detail/finding-badges";
 import { entityName } from "@/lib/entities";
+import { linkTriple, pathKey, type RemovedPath } from "@/lib/hidden-path";
 import { formatUtcRange } from "@/lib/utils";
 
 /**
  * I4 hidden link: A -> via -> B, the two cells where `via` overlapped, the window, and the findings
- * that support it. Sits above the tabs. After a retraction takes the path away, `removedBy` names the
- * evidence instead of leaving the operator to wonder where the callout went.
+ * that support it. Sits above the tabs. FR-527 is per path: each path a retraction took away gets its
+ * own "removed" note naming the evidence, above the cards for the paths that still stand.
  */
 export function HiddenLinkCallout({
   links,
   entities,
-  removedBy,
+  removed = [],
   onOpenFinding,
 }: {
   links: HiddenLink[];
   entities: readonly ScenarioEntity[];
-  /** Evidence id whose retraction removed the path. Only shown while no link stands. */
-  removedBy?: string;
+  /** Paths that stood before a retraction and are gone now, each with the evidence that removed it. */
+  removed?: readonly RemovedPath[];
   /** Turns supporting finding ids into links; without it they are plain text. */
   onOpenFinding?: (findingId: string) => void;
 }) {
-  if (links.length === 0) {
-    if (!removedBy) return null;
-    return (
-      <section
-        aria-label="Hidden link"
-        data-testid="hidden-link"
-        data-state="removed"
-        className="flex gap-3 rounded-md border border-dashed border-border bg-muted px-4 py-3"
-      >
-        <LinkBreak aria-hidden weight="bold" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-        <p className="text-sm [overflow-wrap:anywhere]">
-          Path removed by retraction of <span className="font-mono">{removedBy}</span>
-        </p>
-      </section>
-    );
-  }
+  if (links.length === 0 && removed.length === 0) return null;
   return (
     <div className="grid gap-3">
+      {removed.map((r) => (
+        <section
+          key={`removed|${pathKey(r)}`}
+          aria-label="Hidden link removed"
+          data-testid="hidden-link"
+          data-state="removed"
+          data-path={pathKey(r)}
+          className="flex gap-3 rounded-md border border-dashed border-border bg-muted px-4 py-3"
+        >
+          <LinkBreak aria-hidden weight="bold" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+          <p className="text-sm [overflow-wrap:anywhere]">
+            <span className="font-medium">{[r.a, r.via, r.b].map((id) => entityName(entities, id)).join(" → ")}</span>
+            {": "}Path removed by retraction of <span className="font-mono">{r.evidenceId}</span>
+          </p>
+        </section>
+      ))}
       {links.map((l) => (
         <LinkCard key={`${l.entity_a}|${l.via}|${l.entity_b}`} link={l} entities={entities} onOpenFinding={onOpenFinding} />
       ))}
@@ -67,6 +69,7 @@ function LinkCard({
       aria-label="Hidden link"
       data-testid="hidden-link"
       data-state="active"
+      data-path={pathKey(linkTriple(link))}
       data-disputed={link.disputed ? "true" : undefined}
       className="grid gap-3 rounded-md border border-border border-l-2 border-l-accent bg-accent-soft/40 px-4 py-3"
     >

@@ -483,6 +483,48 @@ describe("investigation detail: hidden link, evidence, retraction", () => {
     expect(within(screen.getByTestId("evidence-row")).getByText("RETRACTED")).toBeTruthy();
   });
 
+  it("FR-527: a retraction that removes one of two paths keeps the survivor and names the removed one", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([
+      { ...entityTemplate(), entities: [...entityTemplate().entities, { id: "ENT-D", type: "PERSON", display_name: "Subject DELTA" }] },
+    ]);
+    const survivor = { ...hiddenLink(), entity_a: "ENT-D" };
+    links.mockResolvedValueOnce([hiddenLink(), survivor]).mockResolvedValue([survivor]);
+    findings.mockResolvedValue(context({ findings: [finding({ id: "fnd_sig_1" })] }));
+    retract.mockResolvedValue({ decision_id: "dec_1", evidence_id: "ev-1", finding_ids: ["fnd_sig_1"], assessment_ids: [], assertion_ids: [] });
+    renderPage("?tab=evidence&evidence=ev-1");
+
+    const row = await screen.findByTestId("evidence-row");
+    await waitFor(() => expect(screen.getAllByTestId("hidden-link")).toHaveLength(2));
+    fireEvent.click(within(row).getByRole("button", { name: "Retract ev-1" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Retract evidence" }));
+
+    await waitFor(() => expect(document.querySelector('[data-testid="hidden-link"][data-state="removed"]')).not.toBeNull());
+    const all = screen.getAllByTestId("hidden-link");
+    expect(all.map((el) => el.getAttribute("data-state"))).toEqual(["removed", "active"]);
+    expect(all[0]!.textContent).toContain("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+    expect(all[0]!.textContent).toContain("Path removed by retraction of ev-1");
+    expect(all[1]!.textContent).toContain("Subject DELTA → Subject CHARLIE → Subject BRAVO");
+  });
+
+  it("a failed links re-read shows the problem even while the previous links are still held", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
+    scenarios.mockResolvedValue([entityTemplate()]);
+    links.mockResolvedValueOnce([hiddenLink()]).mockRejectedValue(new ApiError({ type: "about:blank", title: "links unavailable", status: 502 }));
+    findings.mockResolvedValue(context({ findings: [finding({ id: "fnd_sig_1" })] }));
+    retract.mockResolvedValue({ decision_id: "dec_1", evidence_id: "ev-1", finding_ids: ["fnd_sig_1"], assessment_ids: [], assertion_ids: [] });
+    renderPage("?tab=evidence&evidence=ev-1");
+
+    const row = await screen.findByTestId("evidence-row");
+    await screen.findByTestId("hidden-link");
+    fireEvent.click(within(row).getByRole("button", { name: "Retract ev-1" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Retract evidence" }));
+
+    await waitFor(() => expect(links).toHaveBeenCalledTimes(2));
+    const alert = await screen.findByText("links unavailable");
+    expect(alert).toBeTruthy();
+  });
+
   it("a failed retraction shows the problem in the dialog and refreshes nothing", async () => {
     getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED" }));
     findings.mockResolvedValue(context({ findings: [finding()] }));
@@ -650,6 +692,60 @@ describe("investigation detail: story card (FR-510 to FR-515)", () => {
     expect(within(callout).getByText("ev-sig-RLY")).toBeTruthy();
     fireEvent.click(within(gone()).getByRole("button", { name: /show me/i }));
     expect(document.activeElement).toBe(callout);
+  });
+
+  it("reload of a retracted run with a surviving path: the removed path still gets its own note", async () => {
+    getInvestigation.mockResolvedValue(investigation({ status: "COMPLETED", scenario_id: "retraction" }));
+    scenarios.mockResolvedValue([
+      {
+        ...template(["sigint-agent", "geoint-agent", "analysis-agent"]),
+        id: "retraction",
+        entities: [
+          { id: "ENT-ALPHA", type: "PERSON", display_name: "Subject ALPHA" },
+          { id: "ENT-CHARLIE", type: "PERSON", display_name: "Subject CHARLIE" },
+          { id: "ENT-BRAVO", type: "PERSON", display_name: "Subject BRAVO" },
+          { id: "ENT-DELTA", type: "PERSON", display_name: "Subject DELTA" },
+        ],
+        story: {
+          headline: "h",
+          beat: "b",
+          steps: [
+            { id: "hidden-link", label: "Hidden link", done_when: { hidden_link: { a: "ENT-ALPHA", via: "ENT-CHARLIE", b: "ENT-BRAVO" } }, show_me: "hidden_link" },
+            { id: "retract-relay", label: "Retract", done_when: { retracted: { evidence_id: "ev-sig-RLY" } }, show_me: "evidence", evidence_id: "ev-sig-RLY" },
+            {
+              id: "link-gone",
+              label: "Gone",
+              done_when: { hidden_link: { a: "ENT-ALPHA", via: "ENT-CHARLIE", b: "ENT-BRAVO", absent: true } },
+              show_me: "hidden_link",
+            },
+          ],
+        },
+      },
+    ]);
+    findings.mockResolvedValue(
+      context({
+        status: "COMPLETED",
+        findings: [
+          finding({
+            id: "fnd_relay",
+            status: "NEEDS_REVIEW",
+            evidence: [{ evidence_id: "ev-sig-RLY", owner_node_id: "ENT-1", sha256: "a".repeat(64), status: "RETRACTED", summary: "Relay log" }],
+          }),
+        ],
+      }),
+    );
+    links.mockResolvedValue([{ ...path, entity_a: "ENT-DELTA" }]);
+    renderPage();
+    const card = await screen.findByTestId("story-card");
+    const gone = () => card.querySelector('[data-step-id="link-gone"]') as HTMLElement;
+    await waitFor(() => expect(gone().getAttribute("data-step-status")).toBe("done"));
+    const all = screen.getAllByTestId("hidden-link");
+    expect(all.map((el) => el.getAttribute("data-state"))).toEqual(["removed", "active"]);
+    expect(all[0]!.textContent).toContain("Subject ALPHA → Subject CHARLIE → Subject BRAVO");
+    expect(all[0]!.textContent).toContain("Path removed by retraction of ev-sig-RLY");
+    expect(all[1]!.textContent).toContain("Subject DELTA → Subject CHARLIE → Subject BRAVO");
+    fireEvent.click(within(gone()).getByRole("button", { name: /show me/i }));
+    expect(document.activeElement).toBe(all[0]);
   });
 });
 

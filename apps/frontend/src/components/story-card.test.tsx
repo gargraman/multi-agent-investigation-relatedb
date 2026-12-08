@@ -88,7 +88,7 @@ describe("StoryCard", () => {
     fireEvent.click(within(step("provenance")).getByRole("button", { name: /show me/i }));
     expect(props.onOpenProvenance).toHaveBeenCalled();
     fireEvent.click(within(step("hidden-link")).getByRole("button", { name: /show me/i }));
-    expect(props.onFocusHiddenLink).toHaveBeenCalled();
+    expect(props.onFocusHiddenLink).toHaveBeenCalledWith({ a: "A", via: "C", b: "B" });
   });
 
   it("maps tab targets and passes the contradiction rule's entity", () => {
