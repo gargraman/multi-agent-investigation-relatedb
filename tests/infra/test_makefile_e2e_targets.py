@@ -15,10 +15,9 @@ pytestmark = pytest.mark.skipif(shutil.which("make") is None, reason="make not i
 
 
 def _dry_run(target: str) -> str:
-    # `.env` is a prerequisite of both targets; -W treats it as present so the dry run never builds it.
-    out = subprocess.run(
-        ["make", "-n", "-W", ".env", target], cwd=ROOT, capture_output=True, text=True, check=True
-    )
+    # -n only prints recipes (including the `.env` rule if that file is missing); nothing runs.
+    cmd = ["make", "-n", target]
+    out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=True)
     return out.stdout
 
 
