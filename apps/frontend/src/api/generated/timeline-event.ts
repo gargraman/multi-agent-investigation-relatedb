@@ -11,7 +11,12 @@ export type Seq = number;
  * via the `definition` "TimelineEventType".
  */
 export type TimelineEventType =
-  "investigation.status_changed" | "task.status_changed" | "task.late_result" | "transition.dropped" | "llm.replayed";
+  | "investigation.status_changed"
+  | "task.status_changed"
+  | "task.late_result"
+  | "transition.dropped"
+  | "llm.replayed"
+  | "evidence.retracted";
 
 /**
  * Envelope. For typed event types the payload must validate against its model.

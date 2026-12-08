@@ -4,12 +4,22 @@
  * RFC 7807 ProblemDetails, synthesised when the server (or the network) did not send one.
  */
 import type {
+  Assessment,
+  AuditSummary,
+  ContradictionPair,
+  Graph,
   HealthLevel,
+  HiddenLink,
   Investigation,
   InvestigationCancelResponse,
   InvestigationCreateRequest,
+  InvestigationContext,
   InvestigationPage,
   ProblemDetails,
+  Provenance,
+  RetractEvidenceRequest,
+  RetractionImpact,
+  ScenarioList,
   ScenarioSummary,
   SystemHealth,
 } from "./types";
@@ -90,30 +100,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-/* ---------- scenarios: shape not yet in contracts/, normalise defensively ---------- */
-
-export function normalizeScenarios(body: unknown): ScenarioSummary[] {
-  const list: unknown[] = Array.isArray(body)
-    ? body
-    : isRecord(body)
-      ? ((Array.isArray(body.items) && body.items) || (Array.isArray(body.scenarios) && body.scenarios) || [])
-      : [];
-  const out: ScenarioSummary[] = [];
-  for (const raw of list) {
-    if (!isRecord(raw)) continue;
-    const id = str(raw.scenario_id) ?? str(raw.id);
-    if (!id) continue;
-    const template = isRecord(raw.template) ? raw.template : null;
-    const tasks = Array.isArray(raw.tasks) ? raw.tasks : template && Array.isArray(template.tasks) ? template.tasks : null;
-    out.push({
-      scenario_id: id,
-      version: str(raw.version),
-      objective: str(raw.objective) ?? "",
-      task_count: typeof raw.task_count === "number" ? raw.task_count : tasks ? tasks.length : null,
-    });
-  }
-  return out;
-}
+/* ---------- health: shape not yet in contracts/, normalise defensively ---------- */
 
 export function normalizeHealth(body: unknown): SystemHealth {
   const levels: HealthLevel[] = ["OK", "DEGRADED", "DOWN"];
@@ -136,8 +123,8 @@ export function normalizeHealth(body: unknown): SystemHealth {
 /* ---------- endpoints ---------- */
 
 export const api = {
-  async listScenarios(signal?: AbortSignal): Promise<ScenarioSummary[]> {
-    return normalizeScenarios(await request<unknown>("/scenarios", { signal }));
+  async scenarios(signal?: AbortSignal): Promise<ScenarioSummary[]> {
+    return (await request<ScenarioList>("/scenarios", { signal })).items;
   },
   createInvestigation(body: InvestigationCreateRequest): Promise<Investigation> {
     return request<Investigation>("/investigations", { method: "POST", body: JSON.stringify(body) });
@@ -155,6 +142,50 @@ export const api = {
   },
   async systemHealth(signal?: AbortSignal): Promise<SystemHealth> {
     return normalizeHealth(await request<unknown>("/system/health", { signal }));
+  },
+  /** Committed findings plus the assessment, read through the Context Service. */
+  findings(id: string, signal?: AbortSignal): Promise<InvestigationContext> {
+    return request<InvestigationContext>(`/investigations/${encodeURIComponent(id)}/findings`, { signal });
+  },
+  /** `null` while no assessment exists yet (404); every other failure throws ApiError. */
+  async assessment(id: string, signal?: AbortSignal): Promise<Assessment | null> {
+    try {
+      return await request<Assessment>(`/investigations/${encodeURIComponent(id)}/assessment`, { signal });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
+  },
+  /** I1 provenance, keyed by assessment id alone. */
+  provenance(assessmentId: string, signal?: AbortSignal): Promise<Provenance> {
+    return request<Provenance>(`/assessments/${encodeURIComponent(assessmentId)}/provenance`, { signal });
+  },
+  /** I3 contradiction neighbourhood of one entity. */
+  contradictions(id: string, entityId: string, signal?: AbortSignal): Promise<ContradictionPair[]> {
+    return request<ContradictionPair[]>(
+      `/investigations/${encodeURIComponent(id)}/entities/${encodeURIComponent(entityId)}/contradictions`,
+      { signal },
+    );
+  },
+  /** I4 cross-agent hidden links. */
+  links(id: string, signal?: AbortSignal): Promise<HiddenLink[]> {
+    return request<HiddenLink[]>(`/investigations/${encodeURIComponent(id)}/links`, { signal });
+  },
+  /** I6 knowledge-graph view. */
+  graph(id: string, signal?: AbortSignal): Promise<Graph> {
+    return request<Graph>(`/investigations/${encodeURIComponent(id)}/graph`, { signal });
+  },
+  /** Counts-only audit summary. */
+  audit(id: string, signal?: AbortSignal): Promise<AuditSummary> {
+    return request<AuditSummary>(`/investigations/${encodeURIComponent(id)}/audit`, { signal });
+  },
+  /** I2 retraction. 201 when newly retracted, 200 with the original impact set when repeated; both resolve. */
+  retract(id: string, evidenceId: string, reason?: string): Promise<RetractionImpact> {
+    const body: RetractEvidenceRequest | undefined = reason ? { reason } : undefined;
+    return request<RetractionImpact>(
+      `/investigations/${encodeURIComponent(id)}/evidence/${encodeURIComponent(evidenceId)}/retract`,
+      { method: "POST", ...(body ? { body: JSON.stringify(body) } : {}) },
+    );
   },
   eventsUrl(id: string): string {
     return `${API_BASE}/investigations/${encodeURIComponent(id)}/events`;

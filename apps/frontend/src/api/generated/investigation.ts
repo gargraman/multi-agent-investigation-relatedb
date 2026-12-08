@@ -42,7 +42,8 @@ export type ErrorCode =
   | "submission_rejected"
   | "internal_error"
   | "investigation_terminal"
-  | "forbidden";
+  | "forbidden"
+  | "no_findings";
 /**
  * Stable agent identifiers (spec §12.2 example: ``sigint-agent``).
  *

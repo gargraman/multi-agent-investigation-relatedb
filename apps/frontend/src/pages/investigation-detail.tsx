@@ -4,10 +4,18 @@ import { useParams } from "react-router";
 
 import { api, ApiError } from "@/api/client";
 import { latestStatus, summarize } from "@/api/timeline";
-import type { Investigation, InvestigationCancelResponse, InvestigationStatus, TimelineEvent } from "@/api/types";
+import type {
+  AgentId,
+  Investigation,
+  InvestigationCancelResponse,
+  InvestigationStatus,
+  TaskView,
+  TimelineEvent,
+} from "@/api/types";
 import { ConnectionBadge } from "@/components/connection-badge";
 import { ProblemAlert } from "@/components/problem-alert";
 import { StatusBadge } from "@/components/status-badge";
+import { TaskChip } from "@/components/task-chip";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,8 +28,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DETAIL_TABS, useDetailTab, type DetailTab } from "@/hooks/use-detail-tab";
 import { useInvestigationEvents } from "@/hooks/use-investigation-events";
 import { useResource } from "@/hooks/use-resource";
+import { taskChipState } from "@/lib/task-state";
 import { formatDateTime, formatTime } from "@/lib/utils";
 
 export function InvestigationDetailPage() {
@@ -34,6 +45,9 @@ function InvestigationDetail({ id }: { id: string }) {
   // Re-read the investigation whenever a state change lands, so header + tasks stay current.
   const changeCount = events.filter((e) => e.type.endsWith("status_changed")).length;
   const inv = useResource((s) => api.getInvestigation(id, s), [id, changeCount]);
+  // The scenario template gives the full agent list, so agents with no task row yet render as WAITING.
+  // Best effort: without it the chips fall back to the task rows alone.
+  const scenarios = useResource((s) => api.scenarios(s), []);
   // A successful cancel returns the new status; hold it so the page does not wait for the next refresh.
   const [cancelledStatus, setCancelledStatus] = useState<InvestigationStatus | null>(null);
 
@@ -53,6 +67,7 @@ function InvestigationDetail({ id }: { id: string }) {
     );
   }
   const data = inv.data!;
+  const template = scenarios.data?.find((sc) => sc.id === data.scenario_id) ?? null;
   const status = cancelledStatus ?? latestStatus(events) ?? data.status;
   const onCancelled = (res: InvestigationCancelResponse) => {
     setCancelledStatus(res.status);
@@ -62,17 +77,14 @@ function InvestigationDetail({ id }: { id: string }) {
   return (
     <div className="grid gap-8">
       <Header inv={data} status={status} onCancelled={onCancelled} onStale={inv.reload} />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Timeline events={events} state={state} />
-        <aside className="grid content-start gap-8">
-          <Tasks inv={data} />
-          <section aria-labelledby="objective-heading">
-            <h2 id="objective-heading" className="text-sm font-semibold">
-              Objective
-            </h2>
-            <p className="mt-2 max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{data.objective}</p>
-          </section>
-        </aside>
+      {/* Story card slot (FR-520): the guided story block mounts here. */}
+      <div data-testid="story-card-slot" />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div className="grid min-w-0 content-start gap-8">
+          <AgentChips inv={data} agents={template?.agents ?? null} terminal={TERMINAL.includes(status)} />
+          <Timeline events={events} state={state} />
+        </div>
+        <DetailTabs />
       </div>
     </div>
   );
@@ -115,11 +127,13 @@ function Header({
           </div>
         ))}
       </dl>
+      <p className="max-w-[65ch] whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{inv.objective}</p>
     </header>
   );
 }
 
 const CANCELLABLE: readonly string[] = ["CREATED", "RUNNING", "ANALYZING"];
+const TERMINAL: readonly string[] = ["COMPLETED", "PARTIAL", "FAILED", "CANCELLED"];
 
 function CancelControl({
   id,
@@ -233,39 +247,112 @@ function Timeline({ events, state }: { events: TimelineEvent[]; state: Parameter
   );
 }
 
-function Tasks({ inv }: { inv: Investigation }) {
+/** The newest attempt per agent: highest attempt wins, later creation breaks a tie. */
+function latestByAgent(tasks: TaskView[]): Map<string, TaskView> {
+  const out = new Map<string, TaskView>();
+  for (const t of tasks) {
+    const cur = out.get(t.agent_id);
+    if (!cur || t.attempt > cur.attempt || (t.attempt === cur.attempt && t.created_at > cur.created_at)) out.set(t.agent_id, t);
+  }
+  return out;
+}
+
+type AgentRow = { agent: string; task: TaskView | null };
+
+function AgentChips({ inv, agents, terminal }: { inv: Investigation; agents: AgentId[] | null; terminal: boolean }) {
   const tasks = inv.tasks ?? [];
+  let rows: AgentRow[];
+  if (agents) {
+    const latest = latestByAgent(tasks);
+    rows = agents.map((agent) => ({ agent, task: latest.get(agent) ?? null }));
+    // A task from an agent outside the template should still be visible.
+    for (const [agent, task] of latest) if (!agents.includes(agent as AgentId)) rows.push({ agent, task });
+  } else {
+    rows = tasks.map((task) => ({ agent: task.agent_id, task }));
+  }
   return (
     <section aria-labelledby="tasks-heading">
       <h2 id="tasks-heading" className="text-sm font-semibold">
-        Agent tasks <span className="font-mono text-xs font-normal text-muted-foreground">({tasks.length})</span>
+        Agent tasks <span className="font-mono text-xs font-normal text-muted-foreground">({rows.length})</span>
       </h2>
-      {tasks.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="mt-3 flex gap-3 rounded-md border border-dashed border-border px-4 py-5" data-testid="tasks-empty">
           <Robot aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">No agents dispatched yet. Agents arrive in later slices.</p>
+          <p className="text-sm text-muted-foreground">No agents dispatched yet.</p>
         </div>
       ) : (
         <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-          {tasks.map((t) => (
-            <li key={t.id} data-testid="task-row" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
+          {rows.map(({ agent, task }) => (
+            <li
+              key={task?.id ?? agent}
+              data-testid="task-row"
+              data-agent={agent}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5"
+            >
               <span className="min-w-0">
-                <span className="block truncate font-mono text-[13px]">{t.agent_id}</span>
+                <span className="block truncate font-mono text-[13px]">{agent}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {t.task_type}, attempt {t.attempt}
+                  {task ? `${task.task_type}, attempt ${task.attempt}` : terminal ? "Not dispatched" : "Not started"}
                 </span>
-                {t.status_reason && (
+                {task?.status_reason && (
                   <span className="block truncate font-mono text-xs text-muted-foreground" data-testid="task-reason">
-                    {t.status_reason}
+                    {task.status_reason}
                   </span>
                 )}
               </span>
-              <StatusBadge status={t.status} />
+              <TaskChip state={task ? taskChipState(task) : "WAITING"} data-testid="task-chip" />
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+const TAB_META: Record<DetailTab, { label: string; hint: string }> = {
+  findings: { label: "Findings", hint: "Committed findings from every agent appear here." },
+  assessment: { label: "Assessment", hint: "The analysis agent's assessment appears here once it is submitted." },
+  contradictions: { label: "Contradictions", hint: "Conflicting findings about an entity appear here." },
+  evidence: { label: "Evidence", hint: "Evidence behind the findings, with retraction, appears here." },
+  graph: { label: "Graph", hint: "The knowledge graph for this investigation appears here." },
+};
+
+function DetailTabs() {
+  const { tab, evidenceId, entityId, open } = useDetailTab();
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        const t = next as DetailTab;
+        // Keep a selection only when moving to the tab it belongs to.
+        open(t, {
+          ...(t === "evidence" && evidenceId ? { evidenceId } : {}),
+          ...(t === "contradictions" && entityId ? { entityId } : {}),
+        });
+      }}
+      className="min-w-0"
+    >
+      <TabsList aria-label="Investigation detail">
+        {DETAIL_TABS.map((t) => (
+          <TabsTrigger key={t} value={t} data-testid={`tab-${t}`}>
+            {TAB_META[t].label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {DETAIL_TABS.map((t) => (
+        <TabsContent key={t} value={t} data-testid={`tab-panel-${t}`}>
+          <TabPlaceholder hint={TAB_META[t].hint} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+function TabPlaceholder({ hint }: { hint: string }) {
+  return (
+    <div className="flex gap-3 rounded-md border border-dashed border-border px-4 py-6">
+      <p className="text-sm text-muted-foreground">{hint}</p>
+    </div>
   );
 }
 
@@ -280,9 +367,9 @@ function DetailSkeleton() {
           ))}
         </div>
       </div>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <Skeleton className="h-64" />
-        <Skeleton className="h-32" />
+        <Skeleton className="h-64" />
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ export default tseslint.config(
         "error",
         {
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message: "Render untrusted text as text (spec §14.3).",
+          message: "Render untrusted text as text (spec §14.3, S5 NFR-501).",
         },
       ],
     },

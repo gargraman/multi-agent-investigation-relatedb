@@ -16,6 +16,22 @@ export type { InvestigationCreateRequest } from "./generated/investigation-creat
 export type { InvestigationPage } from "./generated/investigation-page";
 export type { TimelineEvent, TimelineEventType } from "./generated/timeline-event";
 export type { FieldError, ProblemDetails } from "./generated/problem-details";
+export type { Assessment, Conclusion, Contradiction } from "./generated/assessment";
+export type { AuditReadGroup, AuditSummary } from "./generated/audit-summary";
+export type { ContradictionPair } from "./generated/contradiction-pair";
+export type { Graph, GraphEdge, GraphNode } from "./generated/graph";
+export type { HiddenLink, HiddenLinkWindow } from "./generated/hidden-link";
+export type {
+  ContextEvidenceRef,
+  ContextFinding,
+  InvestigationContext,
+  LinkedToAssertion,
+  PlacedAtAssertion,
+} from "./generated/investigation-context";
+export type { Provenance, ProvenanceEvidence, ProvenanceFinding } from "./generated/provenance";
+export type { RetractEvidenceRequest } from "./generated/retract-evidence-request";
+export type { RetractionImpact } from "./generated/retraction-impact";
+export type { ScenarioEntity, ScenarioList, ScenarioSummary, Story, StoryStep } from "./generated/scenario-list";
 
 import type { InvestigationStatus, OrchestratorTaskState } from "./generated/investigation";
 
@@ -36,14 +52,6 @@ export interface TaskStatusChangedPayload {
   from_state?: OrchestratorTaskState | null;
   to_state: OrchestratorTaskState;
   reason?: string | null;
-}
-
-/** `GET /api/v1/scenarios` item, normalised. No schema in contracts/ yet: see normalizeScenarios. */
-export interface ScenarioSummary {
-  scenario_id: string;
-  version: string | null;
-  objective: string;
-  task_count: number | null;
 }
 
 export type HealthLevel = "OK" | "DEGRADED" | "DOWN";
