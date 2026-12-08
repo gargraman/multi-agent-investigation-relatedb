@@ -113,8 +113,8 @@ PW_DIR = apps/frontend
 STAGED_SERVICES = orchestrator $(REPLAY_AGENTS)
 
 # The default Playwright suite (every AC spec except Story-a/b) against the replay stack, UNPACED.
-# s3-cancel (FR-150, S3b) is left out: it needs the chaos overlay's 20 s replay latency to catch a run
-# mid-flight and would flake here; `make chaos` is its home.
+# s3-cancel (FR-150, S3b) is left out: unpaced, a replay run can end before Cancel is clicked. It runs
+# in e2e-ui-staged instead, while the agents are on the demo overlay (4 s per replay call).
 e2e-ui: .env ## (S5) default Playwright suite against the stack in replay, unpaced
 	@set -e; \
 	restore() { mode="$${NEXUS_LLM_MODE:-replay}"; \
@@ -127,11 +127,14 @@ e2e-ui: .env ## (S5) default Playwright suite against the stack in replay, unpac
 	scripts/check_ready.sh; \
 	cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project chromium --grep-invert FR-150
 
-# Story-a (paced replay) and Story-b (GEOINT stopped, short deadlines). Both stages always run so one
-# failure does not hide the other; the exit status is the worst of the two. The trap recreates the
+# Story-a (paced replay), s3-cancel (FR-150, same paced agents) and Story-b (GEOINT stopped, short
+# deadlines). Under demo pacing a run needs at least two sequential 4 s replay calls (collection, then
+# analysis) before it can end, while the spec clicks Cancel about 1-2 s after creating it, so the run is
+# reliably still in flight. Every stage always runs so one failure does not hide another; the exit
+# status is the last failing stage's. Only services are recreated, never volumes. The trap recreates the
 # orchestrator and the agents from compose.yaml alone (replay unless NEXUS_LLM_MODE=live), which also
 # brings geoint-agent back, whatever happened.
-e2e-ui-staged: .env ## (S5) Story-a (demo pacing) and Story-b (GEOINT stopped, 45 s deadline) Playwright specs
+e2e-ui-staged: .env ## (S5) Story-a + s3-cancel (demo pacing) and Story-b (GEOINT stopped, 45 s deadline) Playwright specs
 	@set -e; \
 	restore() { mode="$${NEXUS_LLM_MODE:-replay}"; \
 	  echo "--- restoring $(STAGED_SERVICES) with NEXUS_LLM_MODE=$$mode (geoint-agent started)"; \
@@ -143,6 +146,8 @@ e2e-ui-staged: .env ## (S5) Story-a (demo pacing) and Story-b (GEOINT stopped, 4
 	$(COMPOSE_DEMO) up -d --no-deps --force-recreate --wait $(REPLAY_AGENTS); \
 	scripts/check_ready.sh; \
 	( cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 NEXUS_E2E_STAGED=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project staged -g story-a ) || rc=$$?; \
+	echo "--- s3-cancel (FR-150): same paced agents"; \
+	( cd $(PW_DIR) && NEXUS_E2E_REPLAY=1 BASE_URL=$(E2E_BASE_URL) npx playwright test --project chromium -g FR-150 ) || rc=$$?; \
 	echo "--- Story-b: $(STAGED_SERVICES) with compose.staged.yaml, geoint-agent stopped"; \
 	$(COMPOSE_STAGED) up -d --no-deps --force-recreate --wait $(STAGED_SERVICES); \
 	$(COMPOSE) stop geoint-agent; \
