@@ -13,7 +13,7 @@ import { useResource } from "@/hooks/use-resource";
 
 export function NewInvestigationPage() {
   const navigate = useNavigate();
-  const scenarios = useResource((s) => api.listScenarios(s), []);
+  const scenarios = useResource((s) => api.scenarios(s), []);
   const [selected, setSelected] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
@@ -21,7 +21,7 @@ export function NewInvestigationPage() {
   const objectiveId = useId();
 
   const list = scenarios.data ?? [];
-  const scenario = list.find((s) => s.scenario_id === selected) ?? null;
+  const scenario = list.find((s) => s.id === selected) ?? null;
   const fieldErr = submitError?.problem.errors?.find((e) => e.loc.includes("scenario_id"));
 
   async function onSubmit(e: React.FormEvent) {
@@ -31,7 +31,7 @@ export function NewInvestigationPage() {
     setSubmitError(null);
     try {
       // Objective omitted on purpose: the orchestrator applies the template's (locked in replay).
-      const inv = await api.createInvestigation({ scenario_id: scenario.scenario_id });
+      const inv = await api.createInvestigation({ scenario_id: scenario.id });
       navigate(`/investigations/${encodeURIComponent(inv.id)}`);
     } catch (err) {
       setSubmitError(
@@ -74,9 +74,8 @@ export function NewInvestigationPage() {
               >
                 <option value="">{list.length === 0 ? "No scenarios available" : "Select a scenario"}</option>
                 {list.map((s) => (
-                  <option key={s.scenario_id} value={s.scenario_id}>
-                    {s.scenario_id}
-                    {s.version ? ` (v${s.version})` : ""}
+                  <option key={s.id} value={s.id}>
+                    {s.id} (v{s.version})
                   </option>
                 ))}
               </NativeSelect>

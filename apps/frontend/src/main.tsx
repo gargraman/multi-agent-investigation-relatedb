@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { AppShell } from "@/components/app-shell";
+import { AboutPage } from "@/pages/about";
 import { InvestigationDetailPage } from "@/pages/investigation-detail";
 import { InvestigationsPage } from "@/pages/investigations";
 import { NewInvestigationPage } from "@/pages/new-investigation";
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
       { index: true, element: <NewInvestigationPage /> },
       { path: "investigations", element: <InvestigationsPage /> },
       { path: "investigations/:id", element: <InvestigationDetailPage /> },
+      { path: "about", element: <AboutPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

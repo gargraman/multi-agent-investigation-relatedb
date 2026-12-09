@@ -24,6 +24,7 @@ ASSESSMENT = {
     "assessment_id": "asm_1",
     "investigation_id": "inv_PLACEHOLDER",
     "status": "ACTIVE",
+    "max_classification_cited": "DEMO-LOW",
     "summary": "s",
     "conclusions": [
         {

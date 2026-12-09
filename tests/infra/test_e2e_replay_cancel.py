@@ -175,6 +175,7 @@ def _assessment(e2e, statement: str, cited: list[str]):
             "assessment_id": "asm_01TEST",
             "investigation_id": INV,
             "status": "ACTIVE",
+            "max_classification_cited": "DEMO-LOW",
             "summary": "s",
             "conclusions": [
                 {

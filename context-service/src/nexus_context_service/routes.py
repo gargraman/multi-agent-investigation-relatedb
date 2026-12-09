@@ -32,6 +32,7 @@ from nexus_context_service.repository import (
 )
 from nexus_context_service.scope import ANALYSIS_AGENT, ReadScope, check_task_grant, read_scope
 from nexus_contracts.api.assessments import AssessmentSubmission, AssessmentSubmissionResponse
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import (
     ContextInvestigationClose,
     ContextInvestigationClosed,
@@ -458,6 +459,28 @@ async def investigation_links(
     read writes no audit event."""
     try:
         return await repo.links(id, request.app.state.policy.read_rank(audit.caller))
+    except InvestigationNotFound as exc:
+        raise ProblemError(404, "investigation not found") from exc
+
+
+@router.get(
+    "/v1/investigations/{id}/audit-summary",
+    response_model=AuditSummary,
+    responses={
+        403: _problem_doc(ProblemDetails, "caller not allowed"),
+        404: _problem_doc(ProblemDetails, "Unknown investigation"),
+    },
+)
+async def investigation_audit_summary(
+    id: Annotated[str, Path(pattern=INVESTIGATION_ID_PATTERN)],
+    audit: Annotated[AuditContext, Depends(authorize("audit.read"))],
+    repo: Annotated[GraphRepository, Depends(_repo)],
+    _: Annotated[None, Depends(_require_ready)],
+) -> AuditSummary:
+    """S5 FR-530..532: counts-only audit summary for the investigation (NFR-202: no ids). A
+    successful read writes no audit event."""
+    try:
+        return await repo.audit_summary(id)
     except InvestigationNotFound as exc:
         raise ProblemError(404, "investigation not found") from exc
 

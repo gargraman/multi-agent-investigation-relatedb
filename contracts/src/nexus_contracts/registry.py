@@ -19,6 +19,7 @@ from nexus_contracts.api.assessments import (
     AssessmentSubmission,
     AssessmentSubmissionResponse,
 )
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import (
     ContextInvestigationClose,
     ContextInvestigationClosed,
@@ -42,6 +43,7 @@ from nexus_contracts.api.investigations import (
 )
 from nexus_contracts.api.problem import ProblemDetails
 from nexus_contracts.api.retraction import RetractEvidenceRequest, RetractionImpact
+from nexus_contracts.api.scenarios import ScenarioList
 from nexus_contracts.events.timeline import (
     EvidenceRetractedPayload,
     TimelineEvent,
@@ -80,6 +82,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "hidden-link": HiddenLink,
     "graph": Graph,
     "evidence-retracted-payload": EvidenceRetractedPayload,
+    "audit-summary": AuditSummary,
     # Frontend API (§12.1)
     "investigation-create-request": InvestigationCreateRequest,
     "investigation": Investigation,
@@ -87,6 +90,7 @@ SCHEMA_MODELS: dict[str, type[BaseModel]] = {
     "investigation-cancel-response": InvestigationCancelResponse,
     "timeline-event": TimelineEvent,
     "timeline-page": TimelinePage,
+    "scenario-list": ScenarioList,
     # Scenario pack (§11.3)
     "scenario-manifest": ScenarioManifest,
     "fixture-comms-log": CommsLog,

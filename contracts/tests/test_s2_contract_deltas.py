@@ -90,7 +90,15 @@ def _finding(**over: object) -> dict:
         "valid_from": T0.isoformat(),
         "valid_until": T1.isoformat(),
         "about": ["HDL-ALPHA-1", "HDL-CHARLIE-1"],
-        "evidence": [{"evidence_id": "ev-sig-004", "sha256": "a" * 64, "summary": "2 contacts"}],
+        "evidence": [
+            {
+                "evidence_id": "ev-sig-004",
+                "sha256": "a" * 64,
+                "summary": "2 contacts",
+                "owner_node_id": "sigint-agent",
+                "status": "ACTIVE",
+            }
+        ],
         "assertions": [
             {
                 "type": "LINKED_TO",

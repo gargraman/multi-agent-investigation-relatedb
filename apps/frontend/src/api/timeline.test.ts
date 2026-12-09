@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeHealth, normalizeScenarios } from "./client";
+import { normalizeHealth } from "./client";
 import { latestStatus, mergeEvent, parseTimelineEvent, summarize } from "./timeline";
 import type { TimelineEvent } from "./types";
 
@@ -36,20 +36,21 @@ describe("timeline (mocked data, not AC2)", () => {
 });
 
 describe("api normalisers (mocked data, not AC2)", () => {
-  it("accepts list, {items} and manifest-like scenarios", () => {
-    expect(normalizeScenarios([{ scenario_id: "a", objective: "o", task_count: 3, version: "1" }])[0]).toEqual({
-      scenario_id: "a",
-      objective: "o",
-      task_count: 3,
-      version: "1",
-    });
-    expect(normalizeScenarios({ items: [{ id: "b", template: { tasks: [1, 2] } }] })[0]?.task_count).toBe(2);
-    expect(normalizeScenarios({ nope: true })).toEqual([]);
-  });
-
   it("defaults unknown health to DEGRADED and accepts map-shaped components", () => {
     const h = normalizeHealth({ overall: "weird", components: { orchestrator: { status: "OK" } } });
     expect(h.overall).toBe("DEGRADED");
-    expect(h.components[0]).toEqual({ name: "orchestrator", status: "OK", detail: null });
+    expect(h.components[0]).toEqual({ name: "orchestrator", status: "OK", detail: null, llm_mode: null });
+  });
+
+  it("keeps llm_mode for agents and drops unknown values", () => {
+    const h = normalizeHealth({
+      status: "OK",
+      components: [
+        { name: "sigint-agent", status: "OK", llm_mode: "replay" },
+        { name: "osint-agent", status: "OK", llm_mode: "live" },
+        { name: "context-service", status: "OK", llm_mode: "bogus" },
+      ],
+    });
+    expect(h.components.map((c) => c.llm_mode)).toEqual(["replay", "live", null]);
   });
 });

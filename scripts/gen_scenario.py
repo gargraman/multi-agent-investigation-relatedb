@@ -330,9 +330,11 @@ class ScenarioGenerator:
 
     @staticmethod
     def render_agent_manifest(manifest_text: str) -> bytes:
-        """The manifest minus its ``oracle`` block: what agents mount (never the oracle)."""
+        """The manifest minus ``oracle`` and ``story``: what agents mount (never the oracle, and
+        the operator-facing story never reaches agents)."""
         raw = yaml.safe_load(manifest_text)
         raw.pop("oracle")
+        raw.pop("story", None)
         data = dump_json(raw)
         AgentManifest.model_validate_json(data)  # the projection must stay loadable by agents
         return data

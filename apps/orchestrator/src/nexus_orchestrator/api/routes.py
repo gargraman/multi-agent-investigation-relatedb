@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from nexus_contracts.api.assessments import Assessment
+from nexus_contracts.api.audit import AuditSummary
 from nexus_contracts.api.context import InvestigationContext
 from nexus_contracts.api.errors import ErrorCode
 from nexus_contracts.api.graph import ContradictionPair, Graph, HiddenLink, Provenance
@@ -37,6 +38,7 @@ from nexus_contracts.api.investigations import (
 )
 from nexus_contracts.api.problem import FieldError, ProblemDetails
 from nexus_contracts.api.retraction import RetractEvidenceRequest, RetractionImpact
+from nexus_contracts.api.scenarios import ScenarioList
 from nexus_contracts.api.states import InvestigationStatus
 from nexus_contracts.common import AssessmentId, InvestigationId, LlmMode, ManifestId
 from nexus_contracts.events.timeline import EvidenceRetractedPayload, TimelineEvent, TimelinePage
@@ -44,7 +46,6 @@ from nexus_orchestrator.api.problems import ProblemError, problem_response, sche
 from nexus_orchestrator.api.runtime import Runtime, get_runtime
 from nexus_orchestrator.delegation.context_client import ProxyRead
 from nexus_orchestrator.pubsub import CLOSE
-from nexus_orchestrator.scenarios import ScenarioList
 from nexus_orchestrator.state.repository import InvalidCursor
 from nexus_orchestrator.workflow.creation import (
     ConcurrencyLimitReached,
@@ -294,6 +295,18 @@ async def get_links(investigation_id: InvestigationId, rt: RuntimeDep) -> list[H
     """I4 cross-agent hidden links (``from`` stays the wire name of a window's start)."""
     await _require_investigation(rt, investigation_id)
     return _unwrap(await rt.context.get_links(investigation_id), "investigation")
+
+
+@api.get(
+    "/investigations/{investigation_id}/audit",
+    response_model=AuditSummary,
+    responses={404: PROBLEM, 502: PROBLEM},
+)
+async def get_audit_summary(investigation_id: InvestigationId, rt: RuntimeDep) -> AuditSummary:
+    """Counts-only audit summary (S5 FR-530..532): proves an above-clearance read was filtered
+    without naming any record."""
+    await _require_investigation(rt, investigation_id)
+    return _unwrap(await rt.context.get_audit_summary(investigation_id), "investigation")
 
 
 @api.get(

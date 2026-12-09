@@ -142,7 +142,13 @@ def to_context(d: FindingDraft, statement: str | None = None) -> ContextFinding:
         valid_until=d.valid_until,
         about=d.about,
         evidence=[
-            ContextEvidenceRef(evidence_id=e.evidence_id, sha256=e.sha256, summary=e.summary)
+            ContextEvidenceRef(
+                evidence_id=e.evidence_id,
+                sha256=e.sha256,
+                summary=e.summary,
+                owner_node_id=e.owner_node_id,
+                status="ACTIVE",
+            )
             for e in d.evidence
         ],
         assertions=d.assertions,

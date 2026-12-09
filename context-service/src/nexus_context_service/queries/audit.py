@@ -23,3 +23,12 @@ MATCH (f:Finding {id: fid})
 CREATE (a)-[:RETURNED]->(f)
 RETURN count(*) AS created
 """
+
+# S5 FR-530..532: the audit summary. Counts only (NFR-202): grouped by caller, operation and
+# outcome, never a finding id, task id or actor. ``filtered_above_clearance`` is only set on read
+# events (denials and writes carry none), hence the coalesce.
+AUDIT_SUMMARY = """
+MATCH (a:AuditEvent)-[:CONCERNS]->(:Investigation {id: $id})
+RETURN a.caller AS caller, a.operation AS operation, a.outcome AS outcome,
+       count(a) AS count, sum(coalesce(a.filtered_above_clearance, 0)) AS filtered
+"""

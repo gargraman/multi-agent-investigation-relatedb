@@ -22,6 +22,16 @@ const SCHEMAS = [
   "problem-details",
   "investigation-cancel-response",
   "task-cancel-response",
+  "investigation-context",
+  "assessment",
+  "provenance",
+  "contradiction-pair",
+  "hidden-link",
+  "graph",
+  "retraction-impact",
+  "retract-evidence-request",
+  "scenario-list",
+  "audit-summary",
 ];
 
 const banner =

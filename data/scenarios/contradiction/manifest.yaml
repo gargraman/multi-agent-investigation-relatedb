@@ -113,3 +113,23 @@ oracle:
   analysis:  # S4b FR-331/FR-332, derived from `contradictions` above (one source of truth)
     expected_edges:
       - {type: CONTRADICTS, about_a: [ENT-ALPHA, LOC-GRID-02], about_b: [ENT-ALPHA, LOC-GRID-21]}
+
+story:
+  headline: "Two sensors disagree about ALPHA, and the disagreement is kept."
+  beat: "Disagreement is kept, not smoothed over"
+  steps:
+    - id: sigint-contact
+      label: "SIGINT: ALPHA and BRAVO are in contact"
+      done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-ALPHA, ENT-BRAVO]}}
+    - id: geoint-placements
+      label: "GEOINT: ALPHA is placed in a grid cell"
+      done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-ALPHA]}}
+      show_me: findings
+    - id: provenance
+      label: "Trace the assessment back to its evidence"
+      done_when: {provenance: {}}
+      show_me: provenance
+    - id: contradiction
+      label: "ALPHA's two placements contradict each other"
+      done_when: {contradiction: {entity: ENT-ALPHA}}
+      show_me: contradictions

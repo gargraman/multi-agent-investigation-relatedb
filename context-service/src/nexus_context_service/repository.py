@@ -66,6 +66,7 @@ from nexus_contracts.api.assessments import (
     ProposedEdge,
     RejectedEdge,
 )
+from nexus_contracts.api.audit import AuditReadGroup, AuditSummary
 from nexus_contracts.api.context import (
     ContextEvidenceRef,
     ContextFinding,
@@ -1086,6 +1087,36 @@ class GraphRepository:
             return sorted(out, key=lambda x: (x.entity_a, x.via, x.entity_b))
 
         return await self._lane.run("investigations.links", _tx)
+
+    async def audit_summary(self, investigation_id: str) -> AuditSummary:
+        """S5 FR-530..532: counts-only audit events that ``CONCERN`` the investigation, grouped by
+        caller, operation and outcome (NFR-202: no ids). ``filtered_above_clearance_total`` sums
+        the hidden counts the read events recorded; ``denied_total`` sums the ``DENIED`` groups.
+        Unknown investigation raises ``InvestigationNotFound``. Not itself audited."""
+
+        def _tx(conn: relate.Connection) -> AuditSummary:
+            if _get(conn, investigation_id) is None:
+                raise InvestigationNotFound(investigation_id)
+            groups = sorted(
+                (
+                    AuditReadGroup(
+                        caller=r["caller"],
+                        operation=r["operation"],
+                        outcome=r["outcome"],
+                        count=r["count"],
+                        filtered_above_clearance_total=r["filtered"],
+                    )
+                    for r in _rows(conn, aq.AUDIT_SUMMARY, {"id": investigation_id})
+                ),
+                key=lambda g: (g.caller, g.operation, g.outcome),
+            )
+            return AuditSummary(
+                investigation_id=investigation_id,
+                reads=groups,
+                denied_total=sum(g.count for g in groups if g.outcome == "DENIED"),
+            )
+
+        return await self._lane.run("investigations.audit_summary", _tx)
 
     async def record_denial(
         self, audit: AuditContext, operation: str, target_id: str | None

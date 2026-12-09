@@ -11,6 +11,16 @@
       "title": "AssessmentStatus",
       "type": "string"
     },
+    "Classification": {
+      "description": "Fictional demo classification levels (spec \u00a79.3).",
+      "enum": [
+        "DEMO-LOW",
+        "DEMO-MID",
+        "DEMO-HIGH"
+      ],
+      "title": "Classification",
+      "type": "string"
+    },
     "Conclusion": {
       "additionalProperties": false,
       "properties": {
@@ -162,6 +172,10 @@
       "title": "Investigation Id",
       "type": "string"
     },
+    "max_classification_cited": {
+      "$ref": "#/$defs/Classification",
+      "description": "S5 FR-560: the highest classification among the findings the assessment cites (its USES_FINDING set), i.e. the assessment's own classification ceiling."
+    },
     "model_id": {
       "maxLength": 200,
       "minLength": 1,
@@ -191,7 +205,8 @@
     "prompt_version",
     "assessment_id",
     "investigation_id",
-    "status"
+    "status",
+    "max_classification_cited"
   ],
   "title": "Assessment",
   "type": "object"

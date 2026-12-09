@@ -63,6 +63,7 @@ ASSESSMENT = """{
   }],
   "information_gaps": ["No independent corroboration of ENT-BRAVO's communications."],
   "status": "ACTIVE",
+  "max_classification_cited": "DEMO-MID",
   "model_id": "<configured-model>",
   "prompt_version": "analysis-assess@1.0.0"
 }"""

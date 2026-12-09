@@ -49,7 +49,8 @@ RETURN f.id AS fid, e.manifest_id AS manifest_id
 EVIDENCE = _scoped("""
 MATCH (:Investigation {id: $inv})-[:CONTAINS]->(f:Finding)-[r:SUPPORTED_BY]->(e:Evidence)
 WHERE <VISIBLE> AND f.id IN $finding_ids
-RETURN f.id AS fid, e.manifest_id AS evidence_id, r.sha256 AS sha256, r.summary AS summary
+RETURN f.id AS fid, e.manifest_id AS evidence_id, r.sha256 AS sha256, r.summary AS summary,
+       e.owner_node_id AS owner_node_id, e.status AS status
 """)
 
 LINKED_TO = _scoped("""
@@ -78,8 +79,11 @@ RETURN count(f) AS filtered
 
 # The investigation's latest assessment the caller may read (FR-207): status ACTIVE, DISPUTED or
 # NEEDS_REVIEW (never SUPERSEDED) and the assessment's own classification_rank within the caller's
-# clearance (FR-203, FR-212). Storage shape: ``queries.assessments``. Ties on created_at break on
-# the monotonic id.
+# clearance (FR-203, FR-212). ``max_classification_cited`` (FR-560) is the node's stored
+# ``classification``: the store writes it as the highest rank among the cited findings, all of
+# which the submitter could read, and the row is only returned when that rank is within the
+# reader's clearance, so it never exceeds what the reader may see.
+# Storage shape: ``queries.assessments``. Ties on created_at break on the monotonic id.
 ASSESSMENT_STATUSES = ("ACTIVE", "DISPUTED", "NEEDS_REVIEW")
 
 ASSESSMENT = """
@@ -87,7 +91,7 @@ MATCH (a:Assessment)-[:BELONGS_TO]->(:Investigation {id: $inv})
 WHERE a.status IN $assessment_statuses AND a.classification_rank <= $max_rank
 RETURN a.id AS assessment_id, a.investigation_id AS investigation_id, a.status AS status,
        a.summary AS summary, a.body_json AS body_json, a.model_id AS model_id,
-       a.prompt_version AS prompt_version
+       a.prompt_version AS prompt_version, a.classification AS max_classification_cited
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT 1
 """

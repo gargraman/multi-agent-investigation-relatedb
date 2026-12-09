@@ -134,3 +134,28 @@ oracle:
       - {type: CORROBORATES, about_a: [HDL-ECHO-1, HDL-FOXTROT-1], about_b: [ENT-ECHO, ENT-FOXTROT, LOC-GRID-10]}
     must_cite_about:
       - [HDL-ECHO-1, HDL-FOXTROT-1]
+
+story:
+  headline: "One source turns out unreliable, and you see exactly what it touched."
+  beat: "A source turns out unreliable, and you see exactly what it touched"
+  steps:
+    - id: relay-contact
+      label: "SIGINT: ECHO and FOXTROT are in contact (relay log)"
+      done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-ECHO, ENT-FOXTROT]}}
+    - id: provenance
+      label: "Trace the assessment back to its evidence"
+      done_when: {provenance: {}}
+      show_me: provenance
+    - id: hidden-link
+      label: "Hidden link ALPHA to CHARLIE to BRAVO"
+      done_when: {hidden_link: {a: ENT-ALPHA, via: ENT-CHARLIE, b: ENT-BRAVO}}
+      show_me: hidden_link
+    - id: retract-relay
+      label: "Retract the relay log (ev-sig-RLY)"
+      done_when: {retracted: {evidence_id: ev-sig-RLY}}
+      show_me: evidence
+      evidence_id: ev-sig-RLY
+    - id: link-gone
+      label: "The ALPHA to CHARLIE to BRAVO link is gone"
+      done_when: {hidden_link: {a: ENT-ALPHA, via: ENT-CHARLIE, b: ENT-BRAVO, absent: true}}
+      show_me: hidden_link

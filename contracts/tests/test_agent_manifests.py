@@ -29,7 +29,7 @@ def test_agent_manifest_has_no_oracle(path: Path) -> None:
 @pytest.mark.parametrize("path", AGENT_FILES, ids=lambda p: p.stem)
 def test_agent_manifest_equals_manifest_minus_oracle(path: Path) -> None:
     full = yaml.safe_load((DATA / "scenarios" / path.stem / "manifest.yaml").read_text())
-    expected = {k: v for k, v in full.items() if k != "oracle"}
+    expected = {k: v for k, v in full.items() if k not in ("oracle", "story")}
     assert "oracle" in full  # the source still carries it
     assert json.loads(path.read_text()) == expected
 
@@ -40,8 +40,9 @@ def test_agent_manifest_loads_and_matches_the_full_manifest(path: Path) -> None:
     full = ScenarioManifest.model_validate(
         yaml.safe_load((DATA / "scenarios" / path.stem / "manifest.yaml").read_text())
     )
-    assert agent.model_dump() == full.model_dump(exclude={"oracle"})
+    assert agent.model_dump() == full.model_dump(exclude={"oracle", "story"})
     assert "oracle" not in AgentManifest.model_fields
+    assert "story" not in AgentManifest.model_fields
 
 
 def test_agent_manifest_model_rejects_an_oracle_key() -> None:

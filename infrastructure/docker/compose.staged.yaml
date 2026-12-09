@@ -1,0 +1,29 @@
+# Staged-UI overlay for `make e2e-ui-staged`, Story-b (S5 FR-551). Layer it over compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.staged.yaml --env-file .env ...
+#
+# - Task deadline 45 s instead of 180 s, so a GEOINT task that never answers (the make target stops
+#   geoint-agent) times out, is retried once, and the run ends PARTIAL in about 90 s instead of
+#   about 6 min. The retry window is derived from the task deadline (FR-121), as in compose.chaos.yaml.
+# - All three agents are enabled (inherited from compose.yaml: unlike compose.chaos.yaml this overlay
+#   does not touch NEXUS_ENABLED_AGENTS). The three agents replay recorded LLM answers, unpaced:
+#   no OpenAI calls, no replay latency.
+# - Environment only: no mounts, networks, ports or other service keys (see tests/infra).
+#
+# Never layer this over a live-mode stack; it is for local UI test runs only.
+services:
+  orchestrator:
+    environment:
+      NEXUS_TASK_DEADLINE_SECONDS: "45"
+
+  sigint-agent:
+    environment:
+      NEXUS_LLM_MODE: replay
+
+  geoint-agent:
+    environment:
+      NEXUS_LLM_MODE: replay
+
+  analysis-agent:
+    environment:
+      NEXUS_LLM_MODE: replay

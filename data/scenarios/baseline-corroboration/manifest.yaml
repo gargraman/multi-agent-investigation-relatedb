@@ -124,3 +124,25 @@ oracle:
   analysis:  # S4b FR-331/FR-332, derived from `corroborations` above (one source of truth)
     expected_edges:
       - {type: CORROBORATES, about_a: [HDL-DELTA-1, HDL-ECHO-1], about_b: [ENT-DELTA, ENT-ECHO, LOC-GRID-04]}
+
+story:
+  headline: "Neither agent alone links ALPHA to BRAVO. The graph does."
+  beat: "Two agents agree, and the graph finds what neither saw"
+  steps:
+    - id: sigint-contact
+      label: "SIGINT: ALPHA and CHARLIE are in contact"
+      done_when: {finding: {source_agent: sigint-agent, about_all: [ENT-ALPHA, ENT-CHARLIE]}}
+    - id: geoint-charlie
+      label: "GEOINT: CHARLIE is placed in a grid cell"
+      done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-CHARLIE]}}
+    - id: geoint-bravo
+      label: "GEOINT: BRAVO is placed in a grid cell"
+      done_when: {finding: {source_agent: geoint-agent, about_all: [ENT-BRAVO]}}
+    - id: provenance
+      label: "Trace the assessment back to its evidence"
+      done_when: {provenance: {}}
+      show_me: provenance
+    - id: hidden-link
+      label: "Hidden link ALPHA to CHARLIE to BRAVO"
+      done_when: {hidden_link: {a: ENT-ALPHA, via: ENT-CHARLIE, b: ENT-BRAVO}}
+      show_me: hidden_link

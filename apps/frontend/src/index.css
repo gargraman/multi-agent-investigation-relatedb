@@ -29,6 +29,10 @@
   --ok: oklch(0.52 0.12 155);
   --warn: oklch(0.58 0.14 70);
   --fail: oklch(0.55 0.19 27);
+  /* Task-chip hues (FR-521): one per state, each >= 4.5:1 on its 10% tint. */
+  --run: oklch(0.5 0.14 255);
+  --partial: oklch(0.5 0.14 300);
+  --cancelled: oklch(0.5 0.1 195);
   --destructive: oklch(0.55 0.19 27);
 }
 
@@ -52,6 +56,9 @@
     --ok: oklch(0.74 0.13 155);
     --warn: oklch(0.8 0.13 80);
     --fail: oklch(0.7 0.17 25);
+    --run: oklch(0.76 0.12 255);
+    --partial: oklch(0.78 0.12 300);
+    --cancelled: oklch(0.78 0.1 195);
     --destructive: oklch(0.7 0.17 25);
   }
 }
@@ -80,6 +87,9 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-fail: var(--fail);
+  --color-run: var(--run);
+  --color-partial: var(--partial);
+  --color-cancelled: var(--cancelled);
   --color-destructive: var(--destructive);
 }
 
@@ -130,6 +140,33 @@
   @keyframes live-pulse {
     50% {
       opacity: 0.35;
+    }
+  }
+}
+
+/* Findings highlight (FR-522): a retraction flashes the rows it touched, then they settle. */
+@media (prefers-reduced-motion: reduce) {
+  .finding-highlight {
+    background-color: var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .finding-highlight {
+    animation: finding-highlight 2.4s ease-out;
+  }
+  @keyframes finding-highlight {
+    from {
+      background-color: var(--accent-soft);
+    }
+  }
+  /* Provenance drawer enters from its own edge (state change, not decoration). */
+  [data-slot="sheet-content"][data-state="open"] {
+    animation: sheet-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateX(1.5rem);
     }
   }
 }

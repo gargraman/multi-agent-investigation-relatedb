@@ -5,12 +5,11 @@
  * Skipped unless NEXUS_E2E_REPLAY=1: this spec creates an investigation, which on a live-LLM stack
  * means real OpenAI calls. Set the flag only when the stack runs in replay mode.
  *
- * Needs the replay + chaos override so the agents' replay latency (20 s per call) keeps the
- * investigation non-terminal long enough to click Cancel. The same layering scripts/chaos.sh uses:
- *   docker compose -p nexus -f infrastructure/docker/compose.yaml \
- *     -f infrastructure/docker/compose.chaos.yaml --env-file .env up -d --build --wait
- *   NEXUS_E2E_REPLAY=1 BASE_URL=http://localhost:3000 npm run test:e2e -- s3-cancel
- * Restore the default stack afterwards by re-applying compose.yaml alone.
+ * Needs paced replay so the investigation is still non-terminal when Cancel is clicked. Its home is
+ * `make e2e-ui-staged`, which runs it (`--project chromium -g FR-150`) right after Story-a, while the
+ * agents are on compose.demo.yaml (4 s per replay call: a run cannot end before two sequential calls,
+ * collection then analysis, about 8 s or more, and this spec cancels about 1-2 s after creating it).
+ * The target restores the stack on exit. `make e2e-ui` excludes it (unpaced, a run can end first).
  */
 import { expect, test } from "@playwright/test";
 

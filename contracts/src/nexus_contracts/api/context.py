@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Literal
 
 from pydantic import Field
 
@@ -156,11 +157,14 @@ class ContextInvestigationClosed(ValueModel):
 
 class ContextEvidenceRef(ValueModel):
     """Evidence a finding is ``SUPPORTED_BY``: id, hash and the agent's short summary. Never raw
-    content (§9.1)."""
+    content (§9.1). ``owner_node_id`` and ``status`` (S5 FR-560) are the same evidence-node
+    properties, with the same meaning, as ``ProvenanceEvidence`` in the provenance trail."""
 
     evidence_id: ManifestId
     sha256: Sha256Hex
     summary: str = Field(max_length=500)
+    owner_node_id: str = Field(min_length=1)
+    status: Literal["ACTIVE", "RETRACTED"]
 
 
 class ContextFinding(ValueModel):

@@ -25,6 +25,7 @@ from nexus_contracts.api.errors import ErrorCode
 from nexus_contracts.common import (
     AssessmentId,
     Attempt,
+    Classification,
     Confidence,
     ConfidenceBand,
     FindingId,
@@ -150,3 +151,7 @@ class Assessment(_AssessmentBody):
     assessment_id: AssessmentId
     investigation_id: InvestigationId
     status: AssessmentStatus
+    max_classification_cited: Classification = Field(
+        description="S5 FR-560: the highest classification among the findings the assessment "
+        "cites (its USES_FINDING set), i.e. the assessment's own classification ceiling."
+    )
